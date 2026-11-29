@@ -25,6 +25,7 @@ package ftclib.sensor;
 import androidx.annotation.NonNull;
 
 import ftclib.motor.FtcDcMotor;
+import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.sensor.TrcEncoder;
 
@@ -36,7 +37,7 @@ public class FtcMotorEncoder implements TrcEncoder
 {
     public final TrcDbgTrace tracer;
     private final String instanceName;
-    private final FtcDcMotor ftcMotor;
+    private final TrcMotor motor;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -44,21 +45,22 @@ public class FtcMotorEncoder implements TrcEncoder
      * @param instanceName specifies the instance name of the motor.
      * @param motor specifies the motor controller associated with the encoder.
      */
-    public FtcMotorEncoder(String instanceName, FtcDcMotor motor)
+    public FtcMotorEncoder(String instanceName, TrcMotor motor)
     {
         this.tracer = new TrcDbgTrace();
         this.instanceName = instanceName;
-        this.ftcMotor = motor;
+        this.motor = motor;
     }   //FtcMotorEncoder
 
     /**
      * Constructor: Creates an instance of the object.
      *
      * @param instanceName specifies the instance name.
+     * @param motorPortName specifies the hardware name for the encoder motor port.
      */
-    public FtcMotorEncoder(String instanceName)
+    public FtcMotorEncoder(String instanceName, String motorPortName)
     {
-        this(instanceName, new FtcDcMotor(instanceName));
+        this(instanceName, new FtcDcMotor(motorPortName));
     }   //FtcMotorEncoder
 
     /**
@@ -85,7 +87,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public void reset(double position)
     {
-        ftcMotor.resetPosition(position);
+        motor.resetPosition(position);
     }   //reset
 
     /**
@@ -96,7 +98,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public void resetScaledPosition(double position)
     {
-        ftcMotor.resetScaledPosition(position);
+        motor.resetScaledPosition(position);
     }   //resetScaledPosition
 
     /**
@@ -107,7 +109,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public double getRawPosition()
     {
-        return ftcMotor.getMotorPosition();
+        return motor.getMotorPosition();
     }   //getRawPosition
 
     /**
@@ -118,7 +120,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public double getScaledPosition()
     {
-        return ftcMotor.getPosition();
+        return motor.getPosition();
     }   //getScaledPosition
 
     /**
@@ -129,7 +131,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public double getRawVelocity()
     {
-        return ftcMotor.getMotorVelocity();
+        return motor.getMotorVelocity();
     }   //getRawVelocity
 
     /**
@@ -140,7 +142,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public double getScaledVelocity()
     {
-        return ftcMotor.getVelocity();
+        return motor.getVelocity();
     }   //getScaledVelocity
 
     /**
@@ -151,7 +153,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public void setInverted(boolean inverted)
     {
-        ftcMotor.setMotorInverted(inverted);
+        motor.setMotorInverted(inverted);
     }   //setInverted
 
     /**
@@ -162,7 +164,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public boolean isInverted()
     {
-        return ftcMotor.isMotorInverted();
+        return motor.isMotorInverted();
     }   //isInverted
 
     /**
@@ -175,7 +177,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public void setScaleAndOffset(double scale, double offset, double zeroOffset)
     {
-        ftcMotor.setPositionSensorScaleAndOffset(scale, offset, zeroOffset);
+        motor.setPositionSensorScaleAndOffset(scale, offset, zeroOffset);
     }   //setScaleAndOffset
 
 }   //class FtcMotorEncoder
