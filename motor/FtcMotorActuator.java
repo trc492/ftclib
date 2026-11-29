@@ -42,7 +42,8 @@ public class FtcMotorActuator
     public enum MotorType
     {
         DcMotor,
-        CRServo
+        CRServo,
+        ServoMotor
     }   //enum MotorType
 
     public static class MotorInfo
@@ -401,6 +402,10 @@ public class FtcMotorActuator
 
             case CRServo:
                 motor = new FtcCRServo(motorInfo.name, sensors);
+                break;
+
+            case ServoMotor:
+                motor = new FtcServoMotor(motorInfo.name, sensors);
                 break;
 
             default:
