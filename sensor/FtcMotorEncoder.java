@@ -30,19 +30,23 @@ import trclib.robotcore.TrcDbgTrace;
 import trclib.sensor.TrcEncoder;
 
 /**
- * This class implements a Quadrature Encoder connected to a motor port. It implements the TrcEncoder interface to
- * allow compatibility to other types of encoders.
+ * This class implements a Quadrature Encoder connected to a motor port. It takes over the borrowed motor's position
+ * scale. It implements the TrcEncoder interface to allow compatibility to other types of encoders.
  */
 public class FtcMotorEncoder implements TrcEncoder
 {
     public final TrcDbgTrace tracer;
     private final String instanceName;
     private final TrcMotor motor;
+    private double encoderSign = 1.0;
+    private double scale = 1.0;
+    private double offset = 0.0;
+    private double zeroOffset = 0.0;
 
     /**
      * Constructor: Creates an instance of the object.
      *
-     * @param instanceName specifies the instance name of the motor.
+     * @param instanceName specifies the instance name.
      * @param motor specifies the motor controller associated with the encoder.
      */
     public FtcMotorEncoder(String instanceName, TrcMotor motor)
@@ -87,7 +91,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public void reset(double position)
     {
-        motor.resetPosition(position);
+        motor.resetPosition(position*encoderSign);
     }   //reset
 
     /**
@@ -109,7 +113,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public double getRawPosition()
     {
-        return motor.getMotorPosition();
+        return motor.getMotorPosition()*encoderSign;
     }   //getRawPosition
 
     /**
@@ -131,7 +135,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public double getRawVelocity()
     {
-        return motor.getMotorVelocity();
+        return motor.getMotorVelocity()*encoderSign;
     }   //getRawVelocity
 
     /**
@@ -153,7 +157,8 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public void setInverted(boolean inverted)
     {
-        motor.setMotorInverted(inverted);
+        encoderSign = inverted? -1.0: 1.0;
+        applyScaleAndOffset();
     }   //setInverted
 
     /**
@@ -164,7 +169,7 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public boolean isInverted()
     {
-        return motor.isMotorInverted();
+        return encoderSign == -1.0;
     }   //isInverted
 
     /**
@@ -177,7 +182,19 @@ public class FtcMotorEncoder implements TrcEncoder
     @Override
     public void setScaleAndOffset(double scale, double offset, double zeroOffset)
     {
-        motor.setPositionSensorScaleAndOffset(scale, offset, zeroOffset);
+        this.scale = scale;
+        this.offset = offset;
+        this.zeroOffset = zeroOffset;
+        applyScaleAndOffset();
     }   //setScaleAndOffset
+
+    /**
+     * This method applies the scale and offset to the motor with the encoder direction folded into the scale, so
+     * the motor direction is never changed. This matters when the encoder borrows the port of a driven motor.
+     */
+    private void applyScaleAndOffset()
+    {
+        motor.setPositionSensorScaleAndOffset(scale*encoderSign, offset, zeroOffset*encoderSign);
+    }   //applyScaleAndOffset
 
 }   //class FtcMotorEncoder
