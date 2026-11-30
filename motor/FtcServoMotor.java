@@ -23,6 +23,7 @@
 package ftclib.motor;
 
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 
@@ -73,6 +74,26 @@ public class FtcServoMotor extends TrcServoMotor
     {
         this(FtcOpMode.getInstance().hardwareMap, instanceName, null);
     }   //FtcServoMotor
+
+    /**
+     * This method sets the PWM pulse range of the servo. Logical position 0.0 maps to lowerPulseWidth and 1.0 maps to
+     * upperPulseWidth. The FTC SDK default is 600 to 2400 microseconds, which may not cover the full travel of the
+     * servo (e.g. Axon servos are 500 to 2500 microseconds). Changing the range changes the scale of the logical
+     * position, so set it before calibrating setMotorSensorScaleAndOffset.
+     *
+     * @param lowerPulseWidth specifies the pulse width in microseconds for logical position 0.0.
+     * @param upperPulseWidth specifies the pulse width in microseconds for logical position 1.0.
+     * @throws UnsupportedOperationException if the servo does not support PWM control.
+     */
+    public void setPwmRange(double lowerPulseWidth, double upperPulseWidth)
+    {
+        if (!(servo instanceof PwmControl))
+        {
+            throw new UnsupportedOperationException(instanceName + " does not support PWM range.");
+        }
+
+        ((PwmControl) servo).setPwmRange(new PwmControl.PwmRange(lowerPulseWidth, upperPulseWidth));
+    }   //setPwmRange
 
     //
     // Implements TrcServoMotor abstract methods.
