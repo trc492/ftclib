@@ -29,6 +29,7 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.BuiltinCameraDir
 import org.firstinspires.ftc.robotcore.external.hardware.camera.CameraName;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.ExposureControl;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.FocusControl;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.GainControl;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.VisionPortalImpl;
@@ -306,20 +307,48 @@ public class FtcVision
     }   //getCameraState
 
     /**
+     * This method returns the camera exposure control if the camera is streaming.
+     *
+     * @return exposure control, null if the camera is not streaming or has no exposure control.
+     */
+    private ExposureControl getExposureControl()
+    {
+        return visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING?
+            visionPortal.getCameraControl(ExposureControl.class): null;
+    }   //getExposureControl
+
+    /**
+     * This method returns the camera gain control if the camera is streaming.
+     *
+     * @return gain control, null if the camera is not streaming or has no gain control (e.g. switchable cameras).
+     */
+    private GainControl getGainControl()
+    {
+        return visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING?
+            visionPortal.getCameraControl(GainControl.class): null;
+    }   //getGainControl
+
+    /**
+     * This method returns the camera focus control if the camera is streaming.
+     *
+     * @return focus control, null if the camera is not streaming or has no focus control.
+     */
+    private FocusControl getFocusControl()
+    {
+        return visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING?
+            visionPortal.getCameraControl(FocusControl.class): null;
+    }   //getFocusControl
+
+    /**
      * This method return the camera exposure mode.
      *
      * @return exposure mode, null if unsuccessful.
      */
     public ExposureControl.Mode getExposureMode()
     {
-        ExposureControl.Mode exposureMode = null;
+        ExposureControl exposureControl = getExposureControl();
 
-        if (visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING)
-        {
-            exposureMode = visionPortal.getCameraControl(ExposureControl.class).getMode();
-        }
-
-        return exposureMode;
+        return exposureControl != null? exposureControl.getMode(): null;
     }   //getExposureMode
 
     /**
@@ -330,14 +359,9 @@ public class FtcVision
      */
     public boolean setExposureMode(ExposureControl.Mode exposureMode)
     {
-        boolean success = false;
+        ExposureControl exposureControl = getExposureControl();
 
-        if (visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING)
-        {
-            success = visionPortal.getCameraControl(ExposureControl.class).setMode(exposureMode);
-        }
-
-        return success;
+        return exposureControl != null && exposureControl.setMode(exposureMode);
     }   //setExposureMode
 
     /**
@@ -348,11 +372,10 @@ public class FtcVision
     public long[] getExposureSetting()
     {
         long[] exposureTimes = null;
+        ExposureControl exposureControl = getExposureControl();
 
-        if (visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING)
+        if (exposureControl != null)
         {
-            ExposureControl exposureControl = visionPortal.getCameraControl(ExposureControl.class);
-
             exposureTimes = new long[2];
             exposureTimes[0] = exposureControl.getMinExposure(TimeUnit.MICROSECONDS);
             exposureTimes[1] = exposureControl.getMaxExposure(TimeUnit.MICROSECONDS);
@@ -368,14 +391,9 @@ public class FtcVision
      */
     public long getCurrentExposure()
     {
-        long currExposure = 0;
+        ExposureControl exposureControl = getExposureControl();
 
-        if (visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING)
-        {
-            currExposure = visionPortal.getCameraControl(ExposureControl.class).getExposure(TimeUnit.MICROSECONDS);
-        }
-
-        return currExposure;
+        return exposureControl != null? exposureControl.getExposure(TimeUnit.MICROSECONDS): 0;
     }   //getCurrentExposure
 
     /**
@@ -389,7 +407,7 @@ public class FtcVision
 
         if (visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING)
         {
-            GainControl gainControl = visionPortal.getCameraControl(GainControl.class);
+            GainControl gainControl = getGainControl();
             // Switchable cameras do not support gain control and will return null. So, check before we use it.
             if (gainControl != null)
             {
@@ -417,7 +435,7 @@ public class FtcVision
 
         if (visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING)
         {
-            GainControl gainControl = visionPortal.getCameraControl(GainControl.class);
+            GainControl gainControl = getGainControl();
 
             if (gainControl != null)
             {
@@ -435,6 +453,7 @@ public class FtcVision
     /**
      * This method sets the camera exposure and gain. This can only be done if the camera is in manual exposure mode.
      * If the camera is not already in manual exposure mode, this method will switch the camera to manual exposure mode.
+     * It changes nothing if the camera is already in manual exposure mode with the same exposure and gain.
      * Note: This is a synchronous call and may take some time, so it should only be called at robotInit time.
      *
      * @param exposureUsec specifies the exposure time in usec.
@@ -444,47 +463,201 @@ public class FtcVision
     public boolean setManualExposure(long exposureUsec, Integer gain)
     {
         boolean success;
+        ExposureControl exposureControl = getExposureControl();
 
-        if (visionPortal.getCameraState() != VisionPortal.CameraState.STREAMING)
+        if (exposureControl == null)
         {
             success = false;
         }
         else
         {
-            ExposureControl exposureControl = visionPortal.getCameraControl(ExposureControl.class);
+            GainControl gainControl = gain != null? getGainControl(): null;
 
-            if (exposureControl.getMode() == ExposureControl.Mode.Manual)
+            if (exposureControl.getMode() == ExposureControl.Mode.Manual &&
+                exposureControl.getExposure(TimeUnit.MICROSECONDS) == exposureUsec &&
+                (gainControl == null || gainControl.getGain() == gain))
             {
+                // Already set.
                 success = true;
             }
             else
             {
-                success = exposureControl.setMode(ExposureControl.Mode.Manual);
-                TrcTimer.sleep(50);
-            }
-
-            if (success)
-            {
-                success = exposureControl.setExposure(exposureUsec, TimeUnit.MICROSECONDS);
-                TrcTimer.sleep(20);
-            }
-
-            if (success && gain != null)
-            {
-                GainControl gainControl = visionPortal.getCameraControl(GainControl.class);
-                if (gainControl != null)
+                if (exposureControl.getMode() == ExposureControl.Mode.Manual)
                 {
-                    success = gainControl.setGain(gain);
-                    TrcTimer.sleep(20);
+                    success = true;
                 }
                 else
                 {
-                    tracer.traceWarn(moduleName, "Gain Control is not supported.");
+                    success = exposureControl.setMode(ExposureControl.Mode.Manual);
+                    TrcTimer.sleep(50);
+                }
+
+                if (success)
+                {
+                    success = exposureControl.setExposure(exposureUsec, TimeUnit.MICROSECONDS);
+                    TrcTimer.sleep(20);
+                }
+
+                if (success && gain != null)
+                {
+                    if (gainControl != null)
+                    {
+                        success = gainControl.setGain(gain);
+                        TrcTimer.sleep(20);
+                    }
+                    else
+                    {
+                        tracer.traceWarn(moduleName, "Gain Control is not supported.");
+                    }
                 }
             }
         }
 
         return success;
     }   //setManualExposure
+
+    /**
+     * This method sets the camera to auto exposure if it is in manual exposure mode. The camera may keep manual
+     * exposure from a previous OpMode until it is power cycled. It uses the first supported mode of AperturePriority,
+     * Auto and ContinuousAuto (UVC webcams such as the Logitech C920 default to AperturePriority). A camera already in
+     * a mode other than Manual is left alone.
+     * Note: This is a synchronous call and may take some time, so it should only be called at robotInit time.
+     *
+     * @return true if the camera is in an auto exposure mode, false otherwise.
+     */
+    public boolean setAutoExposure()
+    {
+        boolean success = false;
+        ExposureControl exposureControl = getExposureControl();
+
+        if (exposureControl != null)
+        {
+            if (exposureControl.getMode() != ExposureControl.Mode.Manual)
+            {
+                success = true;
+            }
+            else
+            {
+                ExposureControl.Mode autoMode =
+                    exposureControl.isModeSupported(ExposureControl.Mode.AperturePriority)?
+                        ExposureControl.Mode.AperturePriority:
+                    exposureControl.isModeSupported(ExposureControl.Mode.Auto)?
+                        ExposureControl.Mode.Auto:
+                    exposureControl.isModeSupported(ExposureControl.Mode.ContinuousAuto)?
+                        ExposureControl.Mode.ContinuousAuto: null;
+
+                if (autoMode != null)
+                {
+                    success = exposureControl.setMode(autoMode);
+                    TrcTimer.sleep(50);
+                }
+                else
+                {
+                    tracer.traceWarn(moduleName, "Camera supports no auto exposure mode.");
+                }
+            }
+        }
+
+        return success;
+    }   //setAutoExposure
+
+    /**
+     * This method returns the camera focus mode.
+     *
+     * @return focus mode, null if unsuccessful.
+     */
+    public FocusControl.Mode getFocusMode()
+    {
+        FocusControl focusControl = getFocusControl();
+
+        return focusControl != null? focusControl.getMode(): null;
+    }   //getFocusMode
+
+    /**
+     * This method returns the camera min and max focus length setting.
+     *
+     * @return array containing min and max focus lengths in camera specific units, null if unsuccessful.
+     */
+    public double[] getFocusSetting()
+    {
+        FocusControl focusControl = getFocusControl();
+
+        return focusControl != null?
+            new double[] {focusControl.getMinFocusLength(), focusControl.getMaxFocusLength()}: null;
+    }   //getFocusSetting
+
+    /**
+     * This method returns the current camera focus length.
+     *
+     * @return current focus length in camera specific units, null if unsuccessful.
+     */
+    public Double getCurrentFocusLength()
+    {
+        FocusControl focusControl = getFocusControl();
+
+        return focusControl != null? focusControl.getFocusLength(): null;
+    }   //getCurrentFocusLength
+
+    /**
+     * This method sets the camera to fixed focus at the given focus length, disabling autofocus. The camera may keep
+     * its focus mode from a previous OpMode until it is power cycled, so the mode and focus length are changed only if
+     * they differ.
+     *
+     * @param focusLength specifies the focus length in camera specific units (see getFocusSetting for the range).
+     * @return true if successful, false otherwise.
+     */
+    public boolean setFixedFocus(double focusLength)
+    {
+        boolean success = false;
+        FocusControl focusControl = getFocusControl();
+
+        if (focusControl != null && focusControl.isModeSupported(FocusControl.Mode.Fixed))
+        {
+            success = focusControl.getMode() == FocusControl.Mode.Fixed ||
+                      focusControl.setMode(FocusControl.Mode.Fixed);
+            if (success && focusControl.getFocusLength() != focusLength)
+            {
+                success = focusControl.setFocusLength(focusLength);
+            }
+        }
+
+        return success;
+    }   //setFixedFocus
+
+    /**
+     * This method sets the camera to autofocus if it is not already. The camera may keep fixed focus from a previous
+     * OpMode until it is power cycled. It uses the first supported mode of ContinuousAuto and Auto.
+     *
+     * @return true if the camera is in an autofocus mode, false otherwise.
+     */
+    public boolean setAutoFocus()
+    {
+        boolean success = false;
+        FocusControl focusControl = getFocusControl();
+
+        if (focusControl != null)
+        {
+            FocusControl.Mode mode = focusControl.getMode();
+
+            if (mode == FocusControl.Mode.ContinuousAuto || mode == FocusControl.Mode.Auto)
+            {
+                success = true;
+            }
+            else if (focusControl.isModeSupported(FocusControl.Mode.ContinuousAuto))
+            {
+                success = focusControl.setMode(FocusControl.Mode.ContinuousAuto);
+            }
+            else if (focusControl.isModeSupported(FocusControl.Mode.Auto))
+            {
+                success = focusControl.setMode(FocusControl.Mode.Auto);
+            }
+            else
+            {
+                tracer.traceWarn(moduleName, "Camera supports no autofocus mode.");
+            }
+        }
+
+        return success;
+    }   //setAutoFocus
 
 }   //class FtcVision
