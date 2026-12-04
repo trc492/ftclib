@@ -354,7 +354,9 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
             globalTracer.traceDebug(moduleName, "RunMode(" + runMode + "): starting initPeriodic.");
             dashboard.displayPrintf(0, "initPeriodic starting...");
             initLoopCount = 0;
-            while (!isStarted())
+            // Also stop if Stop is pressed during init (e.g. during the choice menus). Otherwise this loop never ends,
+            // keeps running initPeriodic after Stop, and the SDK force stops the OpMode as stuck.
+            while (!isStarted() && !isStopRequested())
             {
                 loopStartNanoTime = TrcTimer.getNanoTime();
                 initLoopCount++;
@@ -367,16 +369,25 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
             }
             dashboard.displayPrintf(0, "initPeriodic completed!");
             TrcTimer.recordModeStartTime();
-            //
-            // Prepare for starting the run mode.
-            //
-            globalTracer.traceDebug(moduleName, "Running StartMode tasks.");
-            startNanoTime = TrcTimer.getNanoTime();
-            TrcTaskMgr.executeTaskType(TrcTaskMgr.TaskType.START_TASK, runMode, false);
-            totalElapsedTime[2] = TrcTimer.getNanoTime() - startNanoTime;
+            if (isStopRequested())
+            {
+                // Stopped during init: skip StartMode, the run loop won't run either (opModeIsActive is false). Still
+                // run StopMode below so the robot cleans up.
+                globalTracer.traceInfo(moduleName, "Stop requested during init, skipping StartMode.");
+            }
+            else
+            {
+                //
+                // Prepare for starting the run mode.
+                //
+                globalTracer.traceDebug(moduleName, "Running StartMode tasks.");
+                startNanoTime = TrcTimer.getNanoTime();
+                TrcTaskMgr.executeTaskType(TrcTaskMgr.TaskType.START_TASK, runMode, false);
+                totalElapsedTime[2] = TrcTimer.getNanoTime() - startNanoTime;
 
-            globalTracer.traceDebug(moduleName, "Running StartMode.");
-            startMode(null, runMode);
+                globalTracer.traceDebug(moduleName, "Running StartMode.");
+                startMode(null, runMode);
+            }
 
             long prevLoopStartTime = 0L;
             long nextSlowLoopNanoTime = TrcTimer.getNanoTime();
@@ -468,6 +479,7 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
             }
             robotThreadWatchdog = null;
             TrcMotor.clearOdometryMotorsList(true);
+            TrcSubsystem.clearSubsystemList();
             dashboard.terminateDashboardTask();
             TrcTaskMgr.shutdown();
         }
