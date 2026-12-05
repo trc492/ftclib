@@ -34,6 +34,7 @@ import ftclib.robotcore.FtcOpMode;
 import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.sensor.TrcDriveBaseOdometry;
+import trclib.timer.TrcTimer;
 
 /**
  * This class implements a wrapper to the GoBilda Pinpoint Odometry Computer that supports two Odometry wheels and
@@ -119,9 +120,14 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
 
     }   //class Config
 
+    // A bad read (NaN or infinite value) is traced at most once per interval, with the number of bad reads so far.
+    private static final double BAD_READ_TRACE_INTERVAL = 1.0;  // in seconds
+
     public final TrcDbgTrace tracer;
     private final String instanceName;
     private final GoBildaPinpointDriver ppOdo;
+    private int badReadCount = 0;
+    private double nextBadReadTraceTime = 0.0;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -187,7 +193,38 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     public void updateCache()
     {
         ppOdo.update();
+        if (!isValidNumber(ppOdo.getPosX()) || !isValidNumber(ppOdo.getPosY()) ||
+            !isValidNumber(ppOdo.getHeading()) || !isValidNumber(ppOdo.getVelX()) ||
+            !isValidNumber(ppOdo.getVelY()) || !isValidNumber(ppOdo.getHeadingVelocity()))
+        {
+            // Trace the raw device data of the bad read to help find the cause (device fault, bad I2C read, etc).
+            double currTime = TrcTimer.getCurrentTime();
+
+            badReadCount++;
+            if (currTime >= nextBadReadTraceTime)
+            {
+                nextBadReadTraceTime = currTime + BAD_READ_TRACE_INTERVAL;
+                tracer.traceErr(
+                    instanceName,
+                    "Bad Pinpoint read (count=%d): status=%s, loopTime=%d usec, encX=%d, encY=%d, posX=%f mm, " +
+                    "posY=%f mm, heading=%f rad, velX=%f mm/s, velY=%f mm/s, headingVel=%f rad/s",
+                    badReadCount, ppOdo.getDeviceStatus(), ppOdo.getLoopTime(), ppOdo.getEncoderX(),
+                    ppOdo.getEncoderY(), ppOdo.getPosX(), ppOdo.getPosY(), ppOdo.getHeading(), ppOdo.getVelX(),
+                    ppOdo.getVelY(), ppOdo.getHeadingVelocity());
+            }
+        }
     }   //updateCache
+
+    /**
+     * This method checks if the given value is a valid number (not NaN or infinite).
+     *
+     * @param value specifies the value to check.
+     * @return true if the value is a valid number, false otherwise.
+     */
+    private static boolean isValidNumber(double value)
+    {
+        return !Double.isNaN(value) && !Double.isInfinite(value);
+    }   //isValidNumber
 
     /**
      * This method resets the DriveBase position.
