@@ -64,6 +64,10 @@ public class FtcDashboard extends TrcDashboard
     private boolean showSubsystemStatus = false;
     private boolean dashboardUpdateEnabled = false;
 
+    // The FTC Dashboard telemetry (TelemetryPacket) is not thread safe. It is written by the dashboard task thread
+    // (subsystem status) and updated by other threads (e.g. clearDisplay/refreshDisplay on the robot thread), so all
+    // access to it from this class is serialized on this lock.
+    private final Object telemetryLock = new Object();
     private final Telemetry telemetry;
     private Paint paint = null;
     private final Telemetry.Item[] display;
@@ -264,7 +268,10 @@ public class FtcDashboard extends TrcDashboard
 
         if (slowLoop)
         {
-            telemetry.update();
+            synchronized (telemetryLock)
+            {
+                telemetry.update();
+            }
         }
     }   //dashboardTask
 
@@ -401,7 +408,10 @@ public class FtcDashboard extends TrcDashboard
     public void setDisplayFormat(Telemetry.DisplayFormat displayFormat)
     {
         this.displayFormat = displayFormat;
-        telemetry.setDisplayFormat(displayFormat);
+        synchronized (telemetryLock)
+        {
+            telemetry.setDisplayFormat(displayFormat);
+        }
     }   //setDisplayFormat
 
     /**
@@ -580,7 +590,11 @@ public class FtcDashboard extends TrcDashboard
         {
             display[i].setValue("");
         }
-        telemetry.update();
+
+        synchronized (telemetryLock)
+        {
+            telemetry.update();
+        }
     }   //clearDisplay
 
     /**
@@ -589,7 +603,10 @@ public class FtcDashboard extends TrcDashboard
     @Override
     public void refreshDisplay()
     {
-        telemetry.update();
+        synchronized (telemetryLock)
+        {
+            telemetry.update();
+        }
     }   //refreshDisplay
 
     /**
@@ -652,7 +669,10 @@ public class FtcDashboard extends TrcDashboard
     @Override
     public void putBoolean(String key, boolean value)
     {
-        telemetry.addData(key, Boolean.toString(value));
+        synchronized (telemetryLock)
+        {
+            telemetry.addData(key, Boolean.toString(value));
+        }
     }   //putBoolean
 
     /**
@@ -690,7 +710,10 @@ public class FtcDashboard extends TrcDashboard
     @Override
     public void putNumber(String key, double value)
     {
-        telemetry.addData(key, Double.toString(value));
+        synchronized (telemetryLock)
+        {
+            telemetry.addData(key, Double.toString(value));
+        }
     }   //putNumber
 
     /**
@@ -728,7 +751,10 @@ public class FtcDashboard extends TrcDashboard
     @Override
     public void putString(String key, String value)
     {
-        telemetry.addData(key, value);
+        synchronized (telemetryLock)
+        {
+            telemetry.addData(key, value);
+        }
     }   //putString
 
     /**
@@ -766,7 +792,10 @@ public class FtcDashboard extends TrcDashboard
     @Override
     public void putObject(String key, Object value)
     {
-        telemetry.addData(key, value);
+        synchronized (telemetryLock)
+        {
+            telemetry.addData(key, value);
+        }
     }   //putObject
 
 }   //class FtcDashboard
