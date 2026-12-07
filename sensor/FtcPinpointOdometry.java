@@ -127,6 +127,12 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     // Heading check against a reference IMU, off unless enableHeadingCheck is called.
     private static final double HEADING_CHECK_INTERVAL = 0.1;   // in seconds
     private static final double HEADING_DRIFT_THRESHOLD = 3.0;  // in degrees
+    // Reset detection: a Pinpoint reboot (e.g. a brownout) resets its pose to 0,0,0 (field center, heading 0). A read
+    // near 0,0,0 that is also an impossible jump from the last good pose in one update is treated as a reset.
+    private static final double RESET_POSE_TOLERANCE = 6.0;     // in inches, distance from 0,0
+    private static final double RESET_HEADING_TOLERANCE = 10.0; // in degrees, from heading 0
+    private static final double RESET_JUMP_DISTANCE = 12.0;     // in inches
+    private static final double RESET_JUMP_ANGLE = 30.0;        // in degrees
 
     public final TrcDbgTrace tracer;
     private final String instanceName;
@@ -139,6 +145,11 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     private Double headingOffsetBaseline = null;
     private volatile boolean rebaselineHeading = false;
     private int headingDriftCount = 0;
+    private TrcPose2D lastGoodPose = null;
+    private volatile boolean positionWritten = false;
+    private volatile TrcPose2D restoredPose = null;
+    private int resetCount = 0;
+    private boolean inReset = false;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -231,6 +242,67 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     }   //getHeadingDriftCount
 
     /**
+     * This method returns the number of times the Pinpoint was detected to have reset (e.g. rebooted after a
+     * brownout) and its pose was restored.
+     *
+     * @return number of resets detected.
+     */
+    public int getResetCount()
+    {
+        return resetCount;
+    }   //getResetCount
+
+    /**
+     * This method checks if the Pinpoint has reset: the pose is near 0,0,0 and is an impossible jump from the last
+     * good pose in one update. If so, it writes the last good pose back. x/y lose the travel during the outage and
+     * the IMU may have a new bias from calibrating while moving, which the heading check (if enabled) catches.
+     *
+     * @param pose specifies the pose just read.
+     * @return true if a reset was detected and the last good pose restored, false otherwise.
+     */
+    private boolean checkReset(TrcPose2D pose)
+    {
+        boolean reset = false;
+
+        if (positionWritten)
+        {
+            // The position was just set (setPosition or reset), a jump is expected.
+            positionWritten = false;
+            inReset = false;
+            lastGoodPose = pose;
+        }
+        else if (lastGoodPose != null &&
+                 Math.hypot(pose.x, pose.y) < RESET_POSE_TOLERANCE &&
+                 Math.abs(wrapAngle(pose.angle)) < RESET_HEADING_TOLERANCE &&
+                 (Math.hypot(pose.x - lastGoodPose.x, pose.y - lastGoodPose.y) > RESET_JUMP_DISTANCE ||
+                  Math.abs(wrapAngle(pose.angle - lastGoodPose.angle)) > RESET_JUMP_ANGLE))
+        {
+            if (!inReset)
+            {
+                // Count and log once per reset. While the Pinpoint is still calibrating after a reboot, the write may
+                // not stick and later reads are near 0,0,0 again: keep restoring without logging each one.
+                inReset = true;
+                resetCount++;
+                tracer.traceErr(
+                    instanceName,
+                    "Pinpoint reset suspected (count=%d): status=%s, pose=%s, restoring lastGoodPose=%s.",
+                    resetCount, ppOdo.getDeviceStatus(), pose, lastGoodPose);
+            }
+            writePosition(lastGoodPose);
+            // The cache still has the reset pose until the next update, return the restored pose until then.
+            restoredPose = lastGoodPose.clone();
+            reset = true;
+        }
+        else
+        {
+            inReset = false;
+            lastGoodPose = pose;
+        }
+
+        return reset;
+    }   //checkReset
+
+    /**
      * This method checks the Pinpoint heading against the reference IMU and corrects it if enabled. It is called
      * after every good read but runs only every HEADING_CHECK_INTERVAL seconds.
      */
@@ -311,6 +383,7 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     @Override
     public void updateCache()
     {
+        restoredPose = null;
         ppOdo.update();
         if (!isValidNumber(ppOdo.getPosX()) || !isValidNumber(ppOdo.getPosY()) ||
             !isValidNumber(ppOdo.getHeading()) || !isValidNumber(ppOdo.getVelX()) ||
@@ -332,7 +405,7 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
                     ppOdo.getVelY(), ppOdo.getHeadingVelocity());
             }
         }
-        else if (refImu != null)
+        else if (!checkReset(getPosition()) && refImu != null)
         {
             checkHeading();
         }
@@ -356,6 +429,7 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     public void reset()
     {
         ppOdo.setPosition(new Pose2D(DistanceUnit.INCH, 0.0, 0.0, AngleUnit.DEGREES, 0.0));
+        positionWritten = true;
         rebaselineHeading = true;
     }   //reset
 
@@ -367,6 +441,12 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     @Override
     public TrcPose2D getPosition()
     {
+        TrcPose2D restored = restoredPose;
+        if (restored != null)
+        {
+            return restored.clone();
+        }
+
         Pose2D pose = ppOdo.getPosition();
         return new TrcPose2D(
             -pose.getY(DistanceUnit.INCH), pose.getX(DistanceUnit.INCH),
@@ -382,7 +462,9 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     public void setPosition(TrcPose2D pose)
     {
         writePosition(pose);
-        // The heading was set from outside (e.g. relocalization), take a new heading check baseline.
+        // The position was set from outside (e.g. relocalization): don't treat the jump as a reset, and take a new
+        // heading check baseline.
+        positionWritten = true;
         rebaselineHeading = true;
     }   //setPosition
 
