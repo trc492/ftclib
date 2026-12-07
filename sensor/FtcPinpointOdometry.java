@@ -24,7 +24,9 @@ package ftclib.sensor;
 
 import androidx.annotation.NonNull;
 
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
@@ -122,12 +124,21 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
 
     // A bad read (NaN or infinite value) is traced at most once per interval, with the number of bad reads so far.
     private static final double BAD_READ_TRACE_INTERVAL = 1.0;  // in seconds
+    // Heading check against a reference IMU, off unless enableHeadingCheck is called.
+    private static final double HEADING_CHECK_INTERVAL = 0.1;   // in seconds
+    private static final double HEADING_DRIFT_THRESHOLD = 3.0;  // in degrees
 
     public final TrcDbgTrace tracer;
     private final String instanceName;
     private final GoBildaPinpointDriver ppOdo;
     private int badReadCount = 0;
     private double nextBadReadTraceTime = 0.0;
+    private IMU refImu = null;
+    private boolean correctHeading = false;
+    private double nextHeadingCheckTime = 0.0;
+    private Double headingOffsetBaseline = null;
+    private volatile boolean rebaselineHeading = false;
+    private int headingDriftCount = 0;
 
     /**
      * Constructor: Creates an instance of the object.
@@ -181,6 +192,114 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
         return instanceName;
     }   //toString
 
+    /**
+     * This method enables checking the Pinpoint heading against a reference IMU, such as the built-in IMU of the
+     * Control Hub. Every HEADING_CHECK_INTERVAL seconds, it compares how much each heading has changed since the
+     * baseline, which is taken when the check starts and again after every setPosition or reset. If they differ by
+     * more than HEADING_DRIFT_THRESHOLD degrees, it logs an error and, if correctHeading is true, writes the heading
+     * derived from the reference IMU into the Pinpoint, so the Pinpoint integrates x/y with the corrected heading from
+     * then on. The reference IMU is read here only; it is not used by the drive base.
+     *
+     * @param imuName specifies the reference IMU name in the robot configuration.
+     * @param logoDirection specifies the direction of the printed logo on the hub.
+     * @param usbDirection specifies the direction of the USB port on the hub.
+     * @param correctHeading specifies true to correct the Pinpoint heading on drift, false to only log it.
+     */
+    public void enableHeadingCheck(
+        String imuName, RevHubOrientationOnRobot.LogoFacingDirection logoDirection,
+        RevHubOrientationOnRobot.UsbFacingDirection usbDirection, boolean correctHeading)
+    {
+        IMU imu = FtcOpMode.getInstance().hardwareMap.get(IMU.class, imuName);
+
+        imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(logoDirection, usbDirection)));
+        this.correctHeading = correctHeading;
+        headingOffsetBaseline = null;
+        refImu = imu;
+        tracer.traceInfo(
+            instanceName, "Heading check enabled: refImu=%s, correctHeading=%s", imuName, correctHeading);
+    }   //enableHeadingCheck
+
+    /**
+     * This method returns the number of times the heading check found the Pinpoint heading drifting from the
+     * reference IMU.
+     *
+     * @return number of heading drifts detected.
+     */
+    public int getHeadingDriftCount()
+    {
+        return headingDriftCount;
+    }   //getHeadingDriftCount
+
+    /**
+     * This method checks the Pinpoint heading against the reference IMU and corrects it if enabled. It is called
+     * after every good read but runs only every HEADING_CHECK_INTERVAL seconds.
+     */
+    private void checkHeading()
+    {
+        double currTime = TrcTimer.getCurrentTime();
+
+        if (currTime >= nextHeadingCheckTime)
+        {
+            nextHeadingCheckTime = currTime + HEADING_CHECK_INTERVAL;
+            TrcPose2D ppPose = getPosition();
+            // Both headings in our convention: degrees, clockwise positive. The SDK yaw is anticlockwise positive.
+            double imuHeading = -refImu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+            double headingOffset = wrapAngle(ppPose.angle - imuHeading);
+
+            if (rebaselineHeading || headingOffsetBaseline == null)
+            {
+                rebaselineHeading = false;
+                headingOffsetBaseline = headingOffset;
+            }
+            else
+            {
+                double drift = wrapAngle(headingOffset - headingOffsetBaseline);
+
+                if (Math.abs(drift) > HEADING_DRIFT_THRESHOLD)
+                {
+                    headingDriftCount++;
+                    tracer.traceErr(
+                        instanceName,
+                        "Pinpoint heading drift (count=%d): ppHeading=%.1f, imuHeading=%.1f, drift=%.1f deg, %s.",
+                        headingDriftCount, ppPose.angle, imuHeading, drift,
+                        correctHeading? "corrected": "not corrected");
+                    if (correctHeading)
+                    {
+                        // Keep x/y, correct the heading back to the baseline offset from the reference IMU.
+                        ppPose.angle -= drift;
+                        writePosition(ppPose);
+                    }
+                    else
+                    {
+                        // Log only: re-baseline so the next error is logged after another threshold of drift.
+                        headingOffsetBaseline = headingOffset;
+                    }
+                }
+            }
+        }
+    }   //checkHeading
+
+    /**
+     * This method wraps an angle to the range of -180 to 180 degrees.
+     *
+     * @param angle specifies the angle in degrees.
+     * @return wrapped angle in degrees.
+     */
+    private static double wrapAngle(double angle)
+    {
+        angle %= 360.0;
+        if (angle > 180.0)
+        {
+            angle -= 360.0;
+        }
+        else if (angle < -180.0)
+        {
+            angle += 360.0;
+        }
+
+        return angle;
+    }   //wrapAngle
+
     //
     // Implements TrcDriveBaseOdometry interface.
     //
@@ -213,6 +332,10 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
                     ppOdo.getVelY(), ppOdo.getHeadingVelocity());
             }
         }
+        else if (refImu != null)
+        {
+            checkHeading();
+        }
     }   //updateCache
 
     /**
@@ -233,6 +356,7 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     public void reset()
     {
         ppOdo.setPosition(new Pose2D(DistanceUnit.INCH, 0.0, 0.0, AngleUnit.DEGREES, 0.0));
+        rebaselineHeading = true;
     }   //reset
 
     /**
@@ -257,8 +381,20 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     @Override
     public void setPosition(TrcPose2D pose)
     {
-        ppOdo.setPosition(new Pose2D(DistanceUnit.INCH, pose.y, -pose.x, AngleUnit.DEGREES, -pose.angle));
+        writePosition(pose);
+        // The heading was set from outside (e.g. relocalization), take a new heading check baseline.
+        rebaselineHeading = true;
     }   //setPosition
+
+    /**
+     * This method writes the DriveBase position to the Pinpoint.
+     *
+     * @param pose specifies the DriveBase position.
+     */
+    private void writePosition(TrcPose2D pose)
+    {
+        ppOdo.setPosition(new Pose2D(DistanceUnit.INCH, pose.y, -pose.x, AngleUnit.DEGREES, -pose.angle));
+    }   //writePosition
 
     /**
      * This method returns the DriveBase velocity.

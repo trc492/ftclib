@@ -95,6 +95,7 @@ public class FtcRobotBase
         public String imuName = null;
         public RevHubOrientationOnRobot.LogoFacingDirection hubLogoDirection = null;
         public RevHubOrientationOnRobot.UsbFacingDirection hubUsbDirection = null;
+        public boolean createImu = false;
         // Drive Motors
         public FtcMotorActuator.MotorType driveMotorType = null;
         public String[] driveMotorNames = null;
@@ -163,15 +164,17 @@ public class FtcRobotBase
          * @param imuName specifies the IMU name in the Robot Config XML file.
          * @param hubLogoDirection specifies the Logo direction on the Hub.
          * @param hubUsbDirection specifies the USB connector direction on the Hub.
+         * @param create specifies true to create the IMU device, false to not create it.
          * @return this object for chaining.
          */
         public RobotInfo setIMUInfo(
             String imuName, RevHubOrientationOnRobot.LogoFacingDirection hubLogoDirection,
-            RevHubOrientationOnRobot.UsbFacingDirection hubUsbDirection)
+            RevHubOrientationOnRobot.UsbFacingDirection hubUsbDirection, boolean create)
         {
             this.imuName = imuName;
             this.hubLogoDirection = hubLogoDirection;
             this.hubUsbDirection = hubUsbDirection;
+            this.createImu = create;
             return this;
         }   //setIMUInfo
 
@@ -429,7 +432,7 @@ public class FtcRobotBase
     }   //class RobotInfo
 
     public final RobotInfo robotInfo;
-    public final FtcImu gyro;
+    public final FtcImu ftcImu;
     public final TrcMotor[] driveMotors;
     public TrcDriveBase driveBase = null;
     public TrcPidDrive pidDrive = null;
@@ -443,7 +446,7 @@ public class FtcRobotBase
     public FtcRobotBase(RobotInfo robotInfo)
     {
         this.robotInfo = robotInfo;
-        gyro = robotInfo.imuName != null?
+        ftcImu = robotInfo.createImu && robotInfo.imuName != null?
             new FtcImu(robotInfo.imuName, robotInfo.hubLogoDirection, robotInfo.hubUsbDirection): null;
         driveMotors = new TrcMotor[robotInfo.driveMotorNames.length];
         for (int i = 0; i < driveMotors.length; i++)
@@ -604,7 +607,7 @@ public class FtcRobotBase
                 }
             }
             // Set the drive base to use the external odometry device overriding the built-in one.
-            driveBase.setDriveBaseOdometry(new TrcOdometryWheels(xOdWheelSensors, yOdWheelSensors, gyro));
+            driveBase.setDriveBaseOdometry(new TrcOdometryWheels(xOdWheelSensors, yOdWheelSensors, ftcImu));
             driveBase.setOdometryScales(robotInfo.odWheelXScale, robotInfo.odWheelYScale);
         }
         else if (robotInfo.odometryType == TrcDriveBase.OdometryType.AbsoluteOdometry)

@@ -155,7 +155,7 @@ public class FtcSwerveBase extends FtcRobotBase
         steerMotors = createSteerMotors();
         swerveModules = createSwerveModules();
         TrcSwerveDrive driveBase = new TrcSwerveDrive(
-            gyro, swerveInfo.wheelBaseWidth, swerveInfo.wheelBaseLength,
+            ftcImu, swerveInfo.wheelBaseWidth, swerveInfo.wheelBaseLength,
             swerveModules[MotorIndex.FrontLeft.value], swerveModules[MotorIndex.FrontRight.value],
             swerveModules[MotorIndex.BackLeft.value], swerveModules[MotorIndex.BackRight.value]);
         super.configDriveBase(driveBase);

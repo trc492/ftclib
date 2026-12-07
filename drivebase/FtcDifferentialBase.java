@@ -46,19 +46,19 @@ public class FtcDifferentialBase extends FtcRobotBase
         {
             case 2:
                 driveBase = new TrcSimpleDrive(
-                    gyro, driveMotors[MotorIndex.FrontLeft.value], driveMotors[MotorIndex.FrontRight.value]);
+                    ftcImu, driveMotors[MotorIndex.FrontLeft.value], driveMotors[MotorIndex.FrontRight.value]);
                 break;
 
             case 4:
                 driveBase = new TrcSimpleDrive(
-                    gyro,
+                    ftcImu,
                     driveMotors[MotorIndex.FrontLeft.value], driveMotors[MotorIndex.FrontRight.value],
                     driveMotors[MotorIndex.BackLeft.value], driveMotors[MotorIndex.BackRight.value]);
                 break;
 
             case 6:
                 driveBase = new TrcSimpleDrive(
-                    gyro,
+                    ftcImu,
                     driveMotors[MotorIndex.FrontLeft.value], driveMotors[MotorIndex.FrontRight.value],
                     driveMotors[MotorIndex.BackLeft.value], driveMotors[MotorIndex.BackRight.value],
                     driveMotors[MotorIndex.CenterLeft.value], driveMotors[MotorIndex.CenterRight.value]);
