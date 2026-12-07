@@ -482,6 +482,13 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
             TrcSubsystem.clearSubsystemList();
             dashboard.terminateDashboardTask();
             TrcTaskMgr.shutdown();
+            // The OpMode normally closes the trace log in stopMode. If an exception skipped stopMode, close it here,
+            // otherwise the next OpMode can't open its own trace log and keeps writing into this one.
+            if (TrcDbgTrace.isTraceLogOpened())
+            {
+                globalTracer.traceWarn(moduleName, "Trace log still open at OpMode exit, closing it.");
+                TrcDbgTrace.closeTraceLog(null);
+            }
         }
     }   //runOpMode
 
