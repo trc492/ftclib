@@ -305,6 +305,8 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
             }
         }
         TrcRobot.setRunMode(runMode);
+        // Blocking waits in the library (e.g. TrcMotor.syncPosition at init) give up on Stop and refresh bulk reads.
+        TrcRobot.setPlatformHooks(this::isStopRequested, this::clearBulkCacheInManualMode);
 
         robotThread = Thread.currentThread();
         robotThreadWatchdog = TrcWatchdogMgr.registerWatchdog(Thread.currentThread().getName() + ".watchdog");
