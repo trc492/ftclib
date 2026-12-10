@@ -26,6 +26,7 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
@@ -307,6 +308,9 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
         TrcRobot.setRunMode(runMode);
         // Blocking waits in the library (e.g. TrcMotor.syncPosition at init) give up on Stop and refresh bulk reads.
         TrcRobot.setPlatformHooks(this::isStopRequested, this::clearBulkCacheInManualMode);
+        // All hubs read the same battery, so the first voltage sensor is enough.
+        List<VoltageSensor> voltageSensors = hardwareMap.getAll(VoltageSensor.class);
+        TrcRobot.setBatteryVoltageSupplier(voltageSensors.isEmpty()? null: voltageSensors.get(0)::getVoltage);
 
         robotThread = Thread.currentThread();
         robotThreadWatchdog = TrcWatchdogMgr.registerWatchdog(Thread.currentThread().getName() + ".watchdog");
