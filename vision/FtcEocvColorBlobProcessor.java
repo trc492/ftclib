@@ -408,7 +408,8 @@ public class FtcEocvColorBlobProcessor implements TrcOpenCvPipeline, VisionProce
     @Override
     public Object processFrame(Mat frame, long captureTimeNanos)
     {
-        return colorBlobPipeline.process(frame);
+        // The VisionPortal capture time is System.nanoTime based, the same as TrcTimer.getNanoTime().
+        return colorBlobPipeline.process(frame, captureTimeNanos);
     }   //processFrame
 
     /**

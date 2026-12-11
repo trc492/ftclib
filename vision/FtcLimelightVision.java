@@ -48,6 +48,7 @@ import trclib.dataprocessor.TrcUtil;
 import trclib.pathdrive.TrcPose2D;
 import trclib.pathdrive.TrcPose3D;
 import trclib.robotcore.TrcDbgTrace;
+import trclib.timer.TrcTimer;
 import trclib.vision.TrcHomographyMapper;
 import trclib.vision.TrcVision;
 
@@ -115,6 +116,18 @@ public class FtcLimelightVision
             this.targetGroundOffset = targetGroundOffset;
             this.homographyMapper = homographyMapper;
         }   //TargetInfo
+
+        /**
+         * This method returns the age of the frame of this detection: the time since the frame was captured.
+         * timestampSec is the capture time on the Control Hub clock, which is System.nanoTime based.
+         *
+         * @return frame age in seconds.
+         */
+        @Override
+        public double getFrameAge()
+        {
+            return TrcTimer.getNanoTime()/1_000_000_000.0 - timestampSec;
+        }   //getFrameAge
 
         /**
          * This method returns the string form of the target info.

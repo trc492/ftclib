@@ -50,6 +50,7 @@ import trclib.dataprocessor.TrcUtil;
 import trclib.pathdrive.TrcPose2D;
 import trclib.pathdrive.TrcPose3D;
 import trclib.robotcore.TrcDbgTrace;
+import trclib.timer.TrcTimer;
 import trclib.vision.TrcVision;
 
 /**
@@ -81,7 +82,7 @@ public class FtcVisionAprilTag
          * @param aprilTagDetection specifies the detected AprilTag object.
          * @param cameraInfo specifies camera info.
          * @param aprilTagFieldPoseCallback specifies the method to call to get the AprilTag field pose for calculating
-         *                                  robot pose, can be null if not provided.
+         *        robot pose, can be null if not provided.
          */
         public TargetInfo(
             AprilTagDetection aprilTagDetection, TrcVision.CameraInfo cameraInfo,
@@ -182,6 +183,17 @@ public class FtcVisionAprilTag
 
             return robotPose;
         }   //getRobotPose
+
+        /**
+         * This method returns the age of the frame of this detection: the time since the frame was captured.
+         *
+         * @return frame age in seconds.
+         */
+        @Override
+        public double getFrameAge()
+        {
+            return (TrcTimer.getNanoTime() - aprilTagDetection.frameAcquisitionNanoTime)/1_000_000_000.0;
+        }   //getFrameAge
 
         /**
          * This method returns the projected 2D pose on the ground of the detected target relative to the camera.
