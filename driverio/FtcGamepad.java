@@ -505,12 +505,10 @@ public class FtcGamepad extends TrcGameController
      * @param driveMode specifies the drive mode which determines the control mappings.
      * @param doExp specifies true if the value should be raised exponentially, false otherwise. If the value is
      *        raised exponentially, it gives you more precise control on the low end values.
-     * @param drivePowerScale specifies the scaling factor for drive power.
-     * @param turnPowerScale specifies the scaling factor for turn power.
-     * @return an array of 3 values for x, y and rotation power.
+     * @return an array of 3 values for x, y and rotation power, unscaled (the caller applies any power scaling,
+     *         e.g. slow drive).
      */
-    public double[] getDriveInputs(
-        DriveMode driveMode, boolean doExp, double drivePowerScale, double turnPowerScale)
+    public double[] getDriveInputs(DriveMode driveMode, boolean doExp)
     {
         double x = 0.0, y = 0.0, rot = 0.0;
 
@@ -546,25 +544,8 @@ public class FtcGamepad extends TrcGameController
             x /= mag;
             y /= mag;
         }
-        x *= drivePowerScale;
-        y *= drivePowerScale;
-        rot *= turnPowerScale;
 
         return new double[] { x, y, rot };
-    }   //getDriveInput
-
-    /**
-     * This method reads various joystick/gamepad control values and returns the drive powers for all three degrees
-     * of robot movement.
-     *
-     * @param driveMode specifies the drive mode which determines the control mappings.
-     * @param doExp specifies true if the value should be raised exponentially, false otherwise. If the value is
-     *        raised exponentially, it gives you more precise control on the low end values.
-     * @return an array of 3 values for x, y and rotation power.
-     */
-    public double[] getDriveInputs(DriveMode driveMode, boolean doExp)
-    {
-        return getDriveInputs(driveMode, doExp, 1.0, 1.0);
     }   //getDriveInputs
 
     //
