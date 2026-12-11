@@ -182,8 +182,8 @@ public abstract class FtcRobot
     }   //initSubsystems
 
     /**
-     * This method is called when the robot mode is about to start. It enables the IMU and the performance timers,
-     * and calls onStartMode for the season's start work.
+     * This method is called when the robot mode is about to start. It enables the IMU, the battery monitor and the
+     * performance timers, and calls onStartMode for the season's start work.
      *
      * @param runMode specifies the robot mode it is about to start.
      */
@@ -201,6 +201,10 @@ public abstract class FtcRobot
         TrcDigitalInput.setElapsedTimerEnabled(true);
         TrcMotor.setElapsedTimerEnabled(true);
         TrcServo.setElapsedTimerEnabled(true);
+        if (battery != null)
+        {
+            battery.setEnabled(true);
+        }
     }   //startMode
 
     /**
@@ -215,8 +219,8 @@ public abstract class FtcRobot
 
     /**
      * This method is called when the robot mode is about to end. It cancels all operations, saves the robot pose at
-     * the end of Autonomous, disables odometry and the IMU, calls onStopMode for the season's stop work and prints
-     * the performance timers.
+     * the end of Autonomous, disables odometry, the IMU and the battery monitor, calls onStopMode for the season's
+     * stop work and prints the performance timers.
      *
      * @param runMode specifies the robot mode it is about to stop.
      */
@@ -243,6 +247,10 @@ public abstract class FtcRobot
             {
                 robotBase.ftcImu.setEnabled(false);
             }
+        }
+        if (battery != null)
+        {
+            battery.setEnabled(false);
         }
         onStopMode(runMode);
         // Print all performance counters.

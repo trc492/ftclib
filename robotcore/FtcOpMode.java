@@ -386,6 +386,8 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
                 //
                 // Prepare for starting the run mode.
                 //
+                // Mark the mode start (e.g. the match start in Autonomous) for the trace log name.
+                TrcDbgTrace.markModeStart();
                 globalTracer.traceDebug(moduleName, "Running StartMode tasks.");
                 startNanoTime = TrcTimer.getNanoTime();
                 TrcTaskMgr.executeTaskType(TrcTaskMgr.TaskType.START_TASK, runMode, false);

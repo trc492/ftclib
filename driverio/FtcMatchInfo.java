@@ -25,6 +25,7 @@ package ftclib.driverio;
 import androidx.annotation.NonNull;
 
 import java.util.Date;
+import java.util.Locale;
 
 public class FtcMatchInfo
 {
@@ -60,6 +61,18 @@ public class FtcMatchInfo
     {
         return "date=\"" + matchDate + "\" type=\"" + matchType + "\" number=" + matchNumber;
     }   //toString
+
+    /**
+     * This method returns a log file name for the match: {@code <matchType><matchNumber>_<suffix>}
+     * (e.g. QUALIFICATION05_Auto).
+     *
+     * @param suffix specifies the name suffix (e.g. the OpMode).
+     * @return log file name.
+     */
+    public String getLogName(String suffix)
+    {
+        return String.format(Locale.US, "%s%02d_%s", matchType, matchNumber, suffix);
+    }   //getLogName
 
     /**
      * This method creates the FtcMatchInfo object. It creates the match info menus, displays them and let the user
