@@ -712,12 +712,12 @@ public class FtcLimelightVision
      * This method returns the array of detected objects.
      *
      * @param resultType specifies the result type to detect for.
-     * @param matchIds specifies the object ID(s) to match for, null if no matching required.
      * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
+     * @param matchIds specifies the object ID(s) to match for, null if no matching required.
      * @return array list of detected objects.
      */
     private ArrayList<TargetInfo> getDetectedTargets(
-        ResultType resultType, Object matchIds, Comparator<? super TargetInfo> comparator)
+        ResultType resultType, Comparator<? super TargetInfo> comparator, Object matchIds)
     {
         ArrayList<TargetInfo> detectedTargets = null;
 
@@ -857,15 +857,17 @@ public class FtcLimelightVision
      * This method returns the target info of the best detected target.
      *
      * @param resultType specifies the result type to detect for.
-     * @param matchIds specifies the object ID(s) to match for, null if no matching required.
      * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
+     * @param matchIds specifies the object ID(s) to match for, null if no matching required: an int array of
+     *        AprilTag IDs for Fiducial, a double array of Python inputs for Python, or the object ID (e.g. class
+     *        name) for the other result types.
      * @return best detected target.
      */
     public TargetInfo getBestDetectedTarget(
-        ResultType resultType, Object matchIds, Comparator<? super TargetInfo> comparator)
+        ResultType resultType, Comparator<? super TargetInfo> comparator, Object matchIds)
     {
         TargetInfo bestTarget = null;
-        ArrayList<TargetInfo> detectedTargets = getDetectedTargets(resultType, matchIds, comparator);
+        ArrayList<TargetInfo> detectedTargets = getDetectedTargets(resultType, comparator, matchIds);
 
         if (detectedTargets != null && !detectedTargets.isEmpty())
         {

@@ -629,12 +629,12 @@ public class FtcVisionAprilTag
      * @param lastTimestamp specifies the timestamp of the detected target in a previous call, null if not provided.
      *                      In the case when there is no fresh data, the last cached target data will be returned if
      *                      it is newer than lastTimestamp.
-     * @param aprilTagIds specifies an array of AprilTag ID to look for, null if match to any ID.
      * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
+     * @param aprilTagIds specifies the IDs of the AprilTags to look for, none or null if matching for any ID.
      * @return information about the best detected target.
      */
     public TargetInfo getBestDetectedSingle(
-        Double lastTimestamp, int[] aprilTagIds, Comparator<? super TargetInfo> comparator)
+        Double lastTimestamp, Comparator<? super TargetInfo> comparator, int... aprilTagIds)
     {
         TargetInfo bestTarget = null;
         ArrayList<TargetInfo> detectedTargets = getDetectedTargets(null);
@@ -646,7 +646,8 @@ public class FtcVisionAprilTag
             {
                 TargetInfo targetInfo = detectedTargets.get(i);
                 if (targetInfo.aprilTagDetection instanceof AprilTagClusterDetection ||
-                    aprilTagIds != null && matchAprilTagId(targetInfo.singleAprilTagId, aprilTagIds) == -1)
+                    aprilTagIds != null && aprilTagIds.length > 0 &&
+                    matchAprilTagId(targetInfo.singleAprilTagId, aprilTagIds) == -1)
                 {
                     // Not the one we want, remove it from the list.
                     detectedTargets.remove(i);
@@ -681,12 +682,13 @@ public class FtcVisionAprilTag
      * @param lastTimestamp specifies the timestamp of the detected target in a previous call, null if not provided.
      *                      In the case when there is no fresh data, the last cached target data will be returned if
      *                      it is newer than lastTimestamp.
-     * @param clusterName specifies the name of the cluster to look for, null if matching for any.
      * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
+     * @param clusterNames specifies the names of the clusters to look for, none or null if matching for any. A
+     *        cluster matches if its name contains any of the given names.
      * @return information about the best detected target.
      */
     public TargetInfo getBestDetectedCluster(
-        Double lastTimestamp, String clusterName, Comparator<? super TargetInfo> comparator)
+        Double lastTimestamp, Comparator<? super TargetInfo> comparator, String... clusterNames)
     {
         TargetInfo bestTarget = null;
         ArrayList<TargetInfo> detectedTargets = getDetectedTargets(null);
@@ -697,8 +699,9 @@ public class FtcVisionAprilTag
             {
                 TargetInfo targetInfo = detectedTargets.get(i);
                 if (targetInfo.aprilTagDetection instanceof AprilTagSingleDetection ||
-                    clusterName != null &&
-                    !((AprilTagClusterDetection) targetInfo.aprilTagDetection).metadata.name.contains(clusterName))
+                    clusterNames != null && clusterNames.length > 0 &&
+                    !matchClusterName(
+                        ((AprilTagClusterDetection) targetInfo.aprilTagDetection).metadata.name, clusterNames))
                 {
                     // Not the one we want, remove it from the list.
                     detectedTargets.remove(i);
@@ -726,6 +729,29 @@ public class FtcVisionAprilTag
 
         return bestTarget;
     }   //getBestDetectedCluster
+
+    /**
+     * This method checks if the cluster name contains any of the given names.
+     *
+     * @param name specifies the cluster name.
+     * @param clusterNames specifies the names to match.
+     * @return true if it matches any of the names, false otherwise.
+     */
+    private boolean matchClusterName(String name, String[] clusterNames)
+    {
+        boolean match = false;
+
+        for (String clusterName: clusterNames)
+        {
+            if (name.contains(clusterName))
+            {
+                match = true;
+                break;
+            }
+        }
+
+        return match;
+    }   //matchClusterName
 
     /**
      * This method finds a matching AprilTag ID in the specified array and returns the found index.
