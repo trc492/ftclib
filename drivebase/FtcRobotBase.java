@@ -401,7 +401,7 @@ public class FtcRobotBase
             this.usePurePursuitDrive = true;
             this.ppdFollowingDistance = followDistance;
             this.fastModeEnabled = useFastMode;
-            this.enablePidDriveSquareRootPid = enableSquid;
+            this.enablePurePursuitDriveSquareRootPid = enableSquid;
             return this;
         }   //setPurePursuitDriveParams
 
