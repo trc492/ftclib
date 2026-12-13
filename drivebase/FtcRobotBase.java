@@ -500,13 +500,9 @@ public class FtcRobotBase
         this.driveBase = driveBase;
         if (robotInfo.baseParams.driveMotorVelControlEnabled && robotInfo.baseParams.driveMotorVelPidCoeffs != null)
         {
-            driveBase.enableMotorVelocityControl(
-                robotInfo.baseParams.driveMotorMaxVelocity, robotInfo.baseParams.driveMotorVelPidCoeffs,
-                robotInfo.baseParams.driveMotorVelPidTolerance, robotInfo.baseParams.driveMotorSoftwarePid);
-        }
-        else
-        {
-            driveBase.disableMotorVelocityControl();
+            driveBase.setDriveMotorVelocityControl(
+                robotInfo.baseParams.driveMotorVelPidCoeffs, robotInfo.baseParams.driveMotorVelFFCoeffs,
+                robotInfo.baseParams.driveMotorPosScale, robotInfo.baseParams.driveMotorSoftwarePid);
         }
         // Create and initialize PID controllers.
         if (robotInfo.usePidDrive)
