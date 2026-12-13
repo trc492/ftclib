@@ -24,6 +24,7 @@ package ftclib.sensor;
 
 import androidx.annotation.NonNull;
 
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
@@ -31,6 +32,7 @@ import com.qualcomm.robotcore.hardware.IMU;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
+import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
 
 import ftclib.robotcore.FtcOpMode;
 import trclib.pathdrive.TrcPose2D;
@@ -163,14 +165,14 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
         this.tracer = new TrcDbgTrace();
         this.instanceName = instanceName;
         this.ppOdo = hardwareMap.get(GoBildaPinpointDriver.class, instanceName);
-        ppOdo.setOffsets(-config.yPodXOffset, config.xPodYOffset);
+        ppOdo.setOffsets(-config.yPodXOffset, config.xPodYOffset, DistanceUnit.MM);
         if (config.gobildaPodType != null)
         {
             ppOdo.setEncoderResolution(config.gobildaPodType);
         }
         else
         {
-            ppOdo.setEncoderResolution(config.encoderCountsPerMm);
+            ppOdo.setEncoderResolution(config.encoderCountsPerMm, DistanceUnit.MM);
         }
         ppOdo.setEncoderDirections(
             config.yPodEncoderInverted?
@@ -385,9 +387,7 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     {
         restoredPose = null;
         ppOdo.update();
-        if (!isValidNumber(ppOdo.getPosX()) || !isValidNumber(ppOdo.getPosY()) ||
-            !isValidNumber(ppOdo.getHeading()) || !isValidNumber(ppOdo.getVelX()) ||
-            !isValidNumber(ppOdo.getVelY()) || !isValidNumber(ppOdo.getHeadingVelocity()))
+        if (ppOdo.getDeviceStatus() == GoBildaPinpointDriver.DeviceStatus.FAULT_BAD_READ)
         {
             // Trace the raw device data of the bad read to help find the cause (device fault, bad I2C read, etc).
             double currTime = TrcTimer.getCurrentTime();
@@ -398,11 +398,13 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
                 nextBadReadTraceTime = currTime + BAD_READ_TRACE_INTERVAL;
                 tracer.traceErr(
                     instanceName,
-                    "Bad Pinpoint read (count=%d): status=%s, loopTime=%d usec, encX=%d, encY=%d, posX=%f mm, " +
-                    "posY=%f mm, heading=%f rad, velX=%f mm/s, velY=%f mm/s, headingVel=%f rad/s",
+                    "Bad Pinpoint read (count=%d): status=%s, loopTime=%d usec, encX=%d, encY=%d; the driver kept " +
+                    "the previous posX=%f mm, posY=%f mm, heading=%f rad, velX=%f mm/s, velY=%f mm/s, " +
+                    "headingVel=%f rad/s",
                     badReadCount, ppOdo.getDeviceStatus(), ppOdo.getLoopTime(), ppOdo.getEncoderX(),
-                    ppOdo.getEncoderY(), ppOdo.getPosX(), ppOdo.getPosY(), ppOdo.getHeading(), ppOdo.getVelX(),
-                    ppOdo.getVelY(), ppOdo.getHeadingVelocity());
+                    ppOdo.getEncoderY(), ppOdo.getPosX(DistanceUnit.MM), ppOdo.getPosY(DistanceUnit.MM),
+                    ppOdo.getHeading(UnnormalizedAngleUnit.RADIANS), ppOdo.getVelX(DistanceUnit.MM),
+                    ppOdo.getVelY(DistanceUnit.MM), ppOdo.getHeadingVelocity(UnnormalizedAngleUnit.RADIANS));
             }
         }
         else if (!checkReset(getPosition()) && refImu != null)
@@ -410,17 +412,6 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
             checkHeading();
         }
     }   //updateCache
-
-    /**
-     * This method checks if the given value is a valid number (not NaN or infinite).
-     *
-     * @param value specifies the value to check.
-     * @return true if the value is a valid number, false otherwise.
-     */
-    private static boolean isValidNumber(double value)
-    {
-        return !Double.isNaN(value) && !Double.isInfinite(value);
-    }   //isValidNumber
 
     /**
      * This method resets the DriveBase position.
@@ -486,10 +477,9 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     @Override
     public TrcPose2D getVelocity()
     {
-        Pose2D pose = ppOdo.getVelocity();
         return new TrcPose2D(
-            -pose.getY(DistanceUnit.INCH), pose.getX(DistanceUnit.INCH),
-            -pose.getHeading(AngleUnit.DEGREES));
+            -ppOdo.getVelY(DistanceUnit.INCH), ppOdo.getVelX(DistanceUnit.INCH),
+            -ppOdo.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES));
     }   //getVelocity
 
 }   //class FtcPinpointOdometry

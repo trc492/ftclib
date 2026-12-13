@@ -24,6 +24,7 @@ package ftclib.drivebase;
 
 import androidx.annotation.NonNull;
 
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 
 import ftclib.motor.FtcMotorActuator;
@@ -31,7 +32,6 @@ import ftclib.sensor.FtcImu;
 import ftclib.sensor.FtcOctoQuad;
 import ftclib.sensor.FtcPinpointOdometry;
 import ftclib.sensor.FtcSparkFunOtos;
-import ftclib.sensor.GoBildaPinpointDriver;
 import trclib.controller.TrcPidController;
 import trclib.drivebase.TrcDriveBase;
 import trclib.motor.TrcMotor;
