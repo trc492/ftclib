@@ -498,11 +498,16 @@ public class FtcRobotBase
         TrcPidController pidCtrl;
 
         this.driveBase = driveBase;
-        if (robotInfo.baseParams.driveMotorVelControlEnabled && robotInfo.baseParams.driveMotorVelPidCoeffs != null)
+        if (robotInfo.baseParams.driveVelocityParams != null)
         {
-            driveBase.setDriveMotorVelocityControl(
-                robotInfo.baseParams.driveMotorVelPidCoeffs, robotInfo.baseParams.driveMotorVelFFCoeffs,
-                robotInfo.baseParams.driveMotorPosScale, robotInfo.baseParams.driveMotorSoftwarePid);
+            if (robotInfo.odometryType == TrcDriveBase.OdometryType.OdometryWheels &&
+                (robotInfo.xOdWheelSensorNames == null || robotInfo.yOdWheelSensorNames == null))
+            {
+                throw new IllegalStateException(
+                    "Drive velocity control needs the drive wheel encoders, but odometry wheels are on drive motor " +
+                    "encoder ports.");
+            }
+            driveBase.setDriveVelocityControl(robotInfo.baseParams.driveVelocityParams);
         }
         // Create and initialize PID controllers.
         if (robotInfo.usePidDrive)
@@ -615,8 +620,12 @@ public class FtcRobotBase
         else if (robotInfo.odometryType == TrcDriveBase.OdometryType.MotorOdometry)
         {
             // Set drive base odometry to built-in motor odometry and reset their encoders.
+            // With drive velocity control, the drive motors are already scaled by the wheel position scale, so the
+            // odometry scales (per encoder count) are applied relative to it.
+            TrcDriveBase.DriveVelocityParams velParams = robotInfo.baseParams.driveVelocityParams;
+            double motorScale = velParams != null && velParams.wheelPosScale != null? velParams.wheelPosScale: 1.0;
             driveBase.setDriveBaseOdometry(true);
-            driveBase.setOdometryScales(robotInfo.xDrivePosScale, robotInfo.yDrivePosScale);
+            driveBase.setOdometryScales(robotInfo.xDrivePosScale/motorScale, robotInfo.yDrivePosScale/motorScale);
         }
     }   //configDriveBase
 
