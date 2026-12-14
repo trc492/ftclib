@@ -552,7 +552,7 @@ public class FtcRobotBase
                 "purePursuitDrive", driveBase, robotInfo.ppdFollowingDistance,
                 robotInfo.baseParams.drivePidTolerance, robotInfo.baseParams.turnPidTolerance,
                 robotInfo.baseParams.xDrivePidCoeffs, robotInfo.baseParams.yDrivePidCoeffs,
-                robotInfo.baseParams.turnPidCoeffs, robotInfo.baseParams.velPidCoeffs);
+                robotInfo.baseParams.turnPidCoeffs, robotInfo.baseParams.pathVelPidCoeffs);
             purePursuitDrive.setMoveOutputLimit(robotInfo.baseParams.yDrivePowerLimit);
             purePursuitDrive.setRotOutputLimit(robotInfo.baseParams.turnPowerLimit);
             purePursuitDrive.setStallDetectionEnabled(robotInfo.pidStallDetectionEnabled);
