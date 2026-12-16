@@ -305,10 +305,9 @@ public class FtcSwerveBase extends FtcRobotBase
     }   //displaySteerZeroCalibration
 
     /**
-     * This method starts the steer zero calibration: all wheels must be pointing straight forward. While it runs,
-     * call runSteeringCalibration periodically to sample the steer encoders.
+     * This method clears the steer zero calibration samples.
      */
-    public void startSteeringCalibration()
+    private void startSteeringCalibration()
     {
         steerZeroCalibrationCount = 0;
         Arrays.fill(calSteerSin, 0.0);
@@ -376,7 +375,7 @@ public class FtcSwerveBase extends FtcRobotBase
     /**
      * This method is called periodically to sample the steer encoders for averaging the zero positions.
      */
-    public void runSteeringCalibration()
+    private void runSteeringCalibration()
     {
         for (int i = 0; i < steerEncoders.length; i++)
         {
