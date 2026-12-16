@@ -135,7 +135,10 @@ public class FtcSwerveBase extends FtcRobotBase
     public final TrcSwerveModule[] swerveModules;
     private final FtcDashboard dashboard;
 
-    private final double[] calSteerZeros = new double[4];
+    // Steer zero calibration: sums of the sine and cosine of each steer encoder's raw reading (as an angle), so the
+    // average is a circular mean that works across the encoder's wrap point.
+    private final double[] calSteerSin;
+    private final double[] calSteerCos;
     private int steerZeroCalibrationCount = 0;
     private String xModeOwner = null;
 
@@ -152,6 +155,8 @@ public class FtcSwerveBase extends FtcRobotBase
         // The parent class FtcRobotBase is creating all the drive motors with generic parameters (e.g. Brake mode
         // on with VoltageComp).
         steerEncoders = createSteerEncoders();
+        calSteerSin = new double[steerEncoders.length];
+        calSteerCos = new double[steerEncoders.length];
         steerMotors = createSteerMotors();
         swerveModules = createSwerveModules();
         TrcSwerveDrive driveBase = new TrcSwerveDrive(
@@ -268,7 +273,8 @@ public class FtcSwerveBase extends FtcRobotBase
     }   //setXModeEnabled
 
     /**
-     * This method displays the steer zero calibration progress to the dashboard.
+     * This method displays the steer zero calibration progress to the dashboard: the sample count, and for each steer
+     * encoder its raw reading and the zero averaged so far.
      *
      * @param lineNum specifies the starting line number to display the info on the dashboard.
      * @return updated line number to the next available line on the dashboard.
@@ -277,62 +283,111 @@ public class FtcSwerveBase extends FtcRobotBase
     {
         if (steerZeroCalibrationCount > 0)
         {
-            dashboard.displayPrintf(
-                lineNum++, "Count = %d", steerZeroCalibrationCount);
-            dashboard.displayPrintf(
-                lineNum++, "Encoder: fl=%.3f/%f",
-                steerEncoders[MotorIndex.FrontLeft.value].getRawPosition(),
-                calSteerZeros[MotorIndex.FrontLeft.value] / steerZeroCalibrationCount);
-            dashboard.displayPrintf(
-                lineNum++, "Encoder: fr=%.3f/%f",
-                steerEncoders[MotorIndex.FrontRight.value].getRawPosition(),
-                calSteerZeros[MotorIndex.FrontRight.value] / steerZeroCalibrationCount);
-            dashboard.displayPrintf(
-                lineNum++, "Encoder: bl=%.3f/%f",
-                steerEncoders[MotorIndex.BackLeft.value].getRawPosition(),
-                calSteerZeros[MotorIndex.BackLeft.value] / steerZeroCalibrationCount);
-            dashboard.displayPrintf(
-                lineNum++, "Encoder: br=%.3f/%f",
-                steerEncoders[MotorIndex.BackRight.value].getRawPosition(),
-                calSteerZeros[MotorIndex.BackRight.value] / steerZeroCalibrationCount);
+            double[] zeros = getSteerZeroCalibration();
+
+            dashboard.displayPrintf(lineNum++, "Count = %d", steerZeroCalibrationCount);
+            for (int i = 0; i < steerEncoders.length; i++)
+            {
+                dashboard.displayPrintf(
+                    lineNum++, "Encoder: %s=%.3f/%f",
+                    swerveInfo.steerEncoderNames[i], steerEncoders[i].getRawPosition(), zeros[i]);
+            }
         }
 
         return lineNum;
     }   //displaySteerZeroCalibration
 
     /**
-     * This method starts the steering calibration.
+     * This method starts the steer zero calibration: all wheels must be pointing straight forward. While it runs,
+     * call runSteeringCalibration periodically to sample the steer encoders.
      */
     public void startSteeringCalibration()
     {
         steerZeroCalibrationCount = 0;
-        Arrays.fill(calSteerZeros, 0.0);
+        Arrays.fill(calSteerSin, 0.0);
+        Arrays.fill(calSteerCos, 0.0);
     }   //startSteeringCalibration
 
     /**
-     * This method stops the steering calibration and saves the calibration data to a file.
-     */
-    public void stopSteeringCalibration()
-    {
-        for (int i = 0; i < calSteerZeros.length; i++)
-        {
-            calSteerZeros[i] /= steerZeroCalibrationCount;
-        }
-        steerZeroCalibrationCount = 0;
-        saveSteeringCalibrationData(calSteerZeros);
-    }   //stopSteeringCalibration
-
-    /**
-     * This method is called periodically to sample the steer encoders for averaging the zero position data.
+     * This method is called periodically to sample the steer encoders for averaging the zero positions.
      */
     public void runSteeringCalibration()
     {
-        for (int i = 0; i < calSteerZeros.length; i++)
+        for (int i = 0; i < steerEncoders.length; i++)
         {
-            calSteerZeros[i] += steerEncoders[i].getRawPosition();
+            double angle = steerEncoders[i].getRawPosition()*2.0*Math.PI;
+
+            calSteerSin[i] += Math.sin(angle);
+            calSteerCos[i] += Math.cos(angle);
         }
         steerZeroCalibrationCount++;
     }   //runSteeringCalibration
+
+    /**
+     * This method returns the steer zeros averaged so far: the circular mean of each steer encoder's raw readings,
+     * in raw units (0.0 to 1.0).
+     * <p>
+     * A plain average fails when a wheel's forward position is at the encoder's wrap point: readings jittering
+     * between 0.99 and 0.01 average to 0.50, half a turn off. The circular mean treats each reading as a point on a
+     * circle (the tip of a clock hand: cos and sin of the reading as an angle), averages the points, and takes the
+     * angle of the average point (atan2). Points at 0.99 and 0.01 sit on either side of 12 o'clock, so their average
+     * is at 12 o'clock, i.e. 0.00.
+     * </p>
+     *
+     * @return steer zeros averaged so far, null if no sample has been taken.
+     */
+    public double[] getSteerZeroCalibration()
+    {
+        double[] zeros = null;
+
+        if (steerZeroCalibrationCount > 0)
+        {
+            zeros = new double[steerEncoders.length];
+            for (int i = 0; i < zeros.length; i++)
+            {
+                double zero = Math.atan2(calSteerSin[i], calSteerCos[i])/(2.0*Math.PI);
+                zeros[i] = zero < 0.0? zero + 1.0: zero;
+            }
+        }
+
+        return zeros;
+    }   //getSteerZeroCalibration
+
+    /**
+     * This method stops the steer zero calibration. It saves the averaged zeros to the calibration data file, which
+     * the next OpMode reads, and applies them to the steer motors right away.
+     *
+     * @return true if the zeros were saved and applied, false if no sample was taken (nothing is saved).
+     */
+    public boolean stopSteeringCalibration()
+    {
+        double[] zeros = getSteerZeroCalibration();
+        boolean success = zeros != null;
+
+        steerZeroCalibrationCount = 0;
+        if (success)
+        {
+            saveSteeringCalibrationData(zeros);
+            for (int i = 0; i < steerMotors.length; i++)
+            {
+                steerMotors[i].setPositionSensorScaleAndOffset(360.0, 0.0, zeros[i]);
+            }
+        }
+        else
+        {
+            tracer.traceWarn(moduleName, "Steer zero calibration stopped without samples, nothing saved.");
+        }
+
+        return success;
+    }   //stopSteeringCalibration
+
+    /**
+     * This method cancels the steer zero calibration without saving or applying anything.
+     */
+    public void cancelSteeringCalibration()
+    {
+        steerZeroCalibrationCount = 0;
+    }   //cancelSteeringCalibration
 
     /**
      * This method saves the calibration data to a file on the Robot Controller.
