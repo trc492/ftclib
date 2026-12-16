@@ -88,9 +88,6 @@ public class FtcRobotBase
      */
     public static class RobotInfo
     {
-        // Robot Characteristics.
-        public double robotWidth = 0.0, robotLength = 0.0;
-        public double wheelBaseWidth = 0.0, wheelBaseLength = 0.0;
         // IMU
         public String imuName = null;
         public RevHubOrientationOnRobot.LogoFacingDirection hubLogoDirection = null;
@@ -138,25 +135,6 @@ public class FtcRobotBase
         public TrcVision.CameraInfo[] camInfos = null;
         // Miscellaneous
         public IndicatorInfo[] indicatorsInfo = null;
-
-        /**
-         * This method sets basic robot info.
-         *
-         * @param robotWidth specifies robot width.
-         * @param robotLength specifies robot length.
-         * @param wheelBaseWidth specifies wheel base width.
-         * @param wheelBaseLength specifies wheel base length.
-         * @return this object for chaining.
-         */
-        public RobotInfo setRobotInfo(
-            double robotWidth, double robotLength, double wheelBaseWidth, double wheelBaseLength)
-        {
-            this.robotWidth = robotWidth;
-            this.robotLength = robotLength;
-            this.wheelBaseWidth = wheelBaseWidth;
-            this.wheelBaseLength = wheelBaseLength;
-            return this;
-        }   //setRobotInfo
 
         /**
          * This method sets IMU info for the built-in IMU in the REV ControlHub or ExpansionHub.
