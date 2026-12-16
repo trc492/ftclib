@@ -30,6 +30,7 @@ import trclib.motor.TrcMotor;
 import trclib.motor.TrcServo;
 import trclib.pathdrive.TrcPose2D;
 import trclib.robotcore.TrcAutoTask;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
 import trclib.robotcore.TrcRobot;
@@ -295,6 +296,7 @@ public abstract class FtcRobot
     public void cancelAll()
     {
         globalTracer.traceInfo(moduleName, "Cancel all operations.");
+        TrcCommand.cancelAll();
         TrcAutoTask.cancelAllTasks();
         if (robotBase != null) robotBase.cancel();
         TrcSubsystem.cancelAll();

@@ -37,7 +37,10 @@ import trclib.drivebase.TrcSwerveDrive;
 import trclib.drivebase.TrcSwerveModule;
 import trclib.motor.TrcMotor;
 import trclib.robotcore.TrcDbgTrace;
+import trclib.robotcore.TrcRobot;
+import trclib.robotcore.TrcTaskMgr;
 import trclib.sensor.TrcEncoder;
+import trclib.timer.TrcTimer;
 
 /**
  * This class creates the FtcSwerve drive base subsystem that consists of wheel motors and related objects for
@@ -140,6 +143,10 @@ public class FtcSwerveBase extends FtcRobotBase
     private final double[] calSteerSin;
     private final double[] calSteerCos;
     private int steerZeroCalibrationCount = 0;
+    // Timed steer zero calibration: the task sampling the steer encoders, and when the sampling ends (null if not
+    // running).
+    private TrcTaskMgr.TaskObject steerZeroCalTaskObj = null;
+    private Double steerZeroCalEndTime = null;
     private String xModeOwner = null;
 
     /**
@@ -309,6 +316,64 @@ public class FtcSwerveBase extends FtcRobotBase
     }   //startSteeringCalibration
 
     /**
+     * This method starts a timed steer zero calibration: all wheels must be pointing straight forward. A task on the
+     * main robot thread samples the steer encoders for the given time, then saves and applies the zeros (see
+     * stopSteeringCalibration).
+     *
+     * @param sampleTime specifies how long to sample the steer encoders in seconds.
+     */
+    public void startSteeringCalibration(double sampleTime)
+    {
+        startSteeringCalibration();
+        steerZeroCalEndTime = TrcTimer.getCurrentTime() + sampleTime;
+        if (steerZeroCalTaskObj == null)
+        {
+            steerZeroCalTaskObj = TrcTaskMgr.createTask(moduleName + ".steerZeroCalTask", this::steerZeroCalTask);
+        }
+        steerZeroCalTaskObj.registerTask(TrcTaskMgr.TaskType.POST_PERIODIC_TASK);
+    }   //startSteeringCalibration
+
+    /**
+     * This method checks if a timed steer zero calibration is running.
+     *
+     * @return true if a timed steer zero calibration is running, false otherwise.
+     */
+    public boolean isSteeringCalibrationActive()
+    {
+        return steerZeroCalEndTime != null;
+    }   //isSteeringCalibrationActive
+
+    /**
+     * This method samples the steer encoders periodically on the main robot thread until the sample time of a timed
+     * steer zero calibration is over, then saves and applies the zeros.
+     *
+     * @param taskType specifies the type of task being run.
+     * @param runMode specifies the competition mode that is running.
+     * @param slowPeriodicLoop specifies true if it is running the slow periodic loop on the main robot thread,
+     *        false otherwise.
+     */
+    private void steerZeroCalTask(TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
+    {
+        runSteeringCalibration();
+        if (TrcTimer.getCurrentTime() >= steerZeroCalEndTime)
+        {
+            stopSteeringCalibration();
+        }
+    }   //steerZeroCalTask
+
+    /**
+     * This method stops the task of a timed steer zero calibration if it is running.
+     */
+    private void stopSteerZeroCalTask()
+    {
+        if (steerZeroCalEndTime != null)
+        {
+            steerZeroCalTaskObj.unregisterTask();
+            steerZeroCalEndTime = null;
+        }
+    }   //stopSteerZeroCalTask
+
+    /**
      * This method is called periodically to sample the steer encoders for averaging the zero positions.
      */
     public void runSteeringCalibration()
@@ -364,6 +429,7 @@ public class FtcSwerveBase extends FtcRobotBase
         double[] zeros = getSteerZeroCalibration();
         boolean success = zeros != null;
 
+        stopSteerZeroCalTask();
         steerZeroCalibrationCount = 0;
         if (success)
         {
@@ -372,6 +438,7 @@ public class FtcSwerveBase extends FtcRobotBase
             {
                 steerMotors[i].setPositionSensorScaleAndOffset(360.0, 0.0, zeros[i]);
             }
+            tracer.traceInfo(moduleName, "Steer zeros saved and applied: %s", Arrays.toString(zeros));
         }
         else
         {
@@ -386,6 +453,7 @@ public class FtcSwerveBase extends FtcRobotBase
      */
     public void cancelSteeringCalibration()
     {
+        stopSteerZeroCalTask();
         steerZeroCalibrationCount = 0;
     }   //cancelSteeringCalibration
 

@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import ftclib.driverio.FtcDashboard;
+import trclib.robotcore.TrcCommand;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
 import trclib.motor.TrcMotor;
@@ -488,6 +489,7 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
             robotThreadWatchdog = null;
             TrcMotor.clearOdometryMotorsList(true);
             TrcSubsystem.clearSubsystemList();
+            TrcCommand.clearCommandList();
             dashboard.terminateDashboardTask();
             TrcTaskMgr.shutdown();
             // The OpMode normally closes the trace log in stopMode. If an exception skipped stopMode, close it here,
