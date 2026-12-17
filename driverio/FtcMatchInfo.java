@@ -86,9 +86,8 @@ public class FtcMatchInfo
         //
         // Construct menus.
         //
-        FtcChoiceMenu<MatchType> matchTypeMenu = new FtcChoiceMenu<>("Match type:", null);
-        FtcValueMenu matchNumberMenu = new FtcValueMenu(
-            "Match number:", matchTypeMenu, 1.0, 50.0, 1.0, 1.0, "%.0f");
+        FtcChoiceMenu<MatchType> matchTypeMenu = new FtcChoiceMenu<>("Match type:");
+        FtcValueMenu matchNumberMenu = new FtcValueMenu("Match number:", 1.0, 50.0, 1.0, 1.0, "%.0f");
         //
         // Populate choice menus.
         //

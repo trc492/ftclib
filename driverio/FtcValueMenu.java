@@ -25,7 +25,7 @@ package ftclib.driverio;
 /**
  * This class implements a value menu where a default value is displayed. The user can press the UP and DOWN button
  * to increase or decrease the value and press the ENTER button to select the value. The user can also press the
- * BACK button to cancel the menu and go back to the parent menu.
+ * BACK button to cancel the menu and go back to the previous menu.
  */
 public class FtcValueMenu extends FtcMenu
 {
@@ -47,14 +47,13 @@ public class FtcValueMenu extends FtcMenu
     private final DefaultValue defaultValue;
     private Double currValue;
     private double multiplier = 1.0;
+    private ChildMenuSelector childMenuSelector = null;
     private FtcMenu childMenu = null;
 
     /**
-     * Constructor: Create an instance of the object.
+     * Constructor: Creates an instance of the object.
      *
      * @param menuTitle specifies the title of the menu. The title will be displayed as the first line in the menu.
-     * @param parent specifies the parent menu to go back to if the BACK button is pressed. If this is the root menu,
-     *               it can be set to null.
      * @param menuButtons specifies the object that implements the MenuButtons interface.
      * @param minValue specifies the minimum value of the value range.
      * @param maxValue specifies the maximum value of the value range.
@@ -63,10 +62,10 @@ public class FtcValueMenu extends FtcMenu
      * @param valueFormat specifies the format string for the value.
      */
     public FtcValueMenu(
-            String menuTitle, FtcMenu parent, MenuButtons menuButtons, double minValue, double maxValue,
-            double valueStep, double defaultValue, String valueFormat)
+        String menuTitle, MenuButtons menuButtons, double minValue, double maxValue, double valueStep,
+        double defaultValue, String valueFormat)
     {
-        super(menuTitle, parent, menuButtons);
+        super(menuTitle, menuButtons);
         this.minValue = minValue;
         this.maxValue = maxValue;
         this.valueStep = valueStep;
@@ -76,11 +75,9 @@ public class FtcValueMenu extends FtcMenu
     }   //FtcValueMenu
 
     /**
-     * Constructor: Create an instance of the object.
+     * Constructor: Creates an instance of the object.
      *
      * @param menuTitle specifies the title of the menu. The title will be displayed as the first line in the menu.
-     * @param parent specifies the parent menu to go back to if the BACK button is pressed. If this is the root menu,
-     *               it can be set to null.
      * @param menuButtons specifies the object that implements the MenuButtons interface.
      * @param minValue specifies the minimum value of the value range.
      * @param maxValue specifies the maximum value of the value range.
@@ -89,10 +86,10 @@ public class FtcValueMenu extends FtcMenu
      * @param valueFormat specifies the format string for the value.
      */
     public FtcValueMenu(
-        String menuTitle, FtcMenu parent, MenuButtons menuButtons, double minValue, double maxValue,
-        double valueStep, DefaultValue defaultValue, String valueFormat)
+        String menuTitle, MenuButtons menuButtons, double minValue, double maxValue, double valueStep,
+        DefaultValue defaultValue, String valueFormat)
     {
-        super(menuTitle, parent, menuButtons);
+        super(menuTitle, menuButtons);
         this.minValue = minValue;
         this.maxValue = maxValue;
         this.valueStep = valueStep;
@@ -102,11 +99,9 @@ public class FtcValueMenu extends FtcMenu
     }   //FtcValueMenu
 
     /**
-     * Constructor: Create an instance of the object.
+     * Constructor: Creates an instance of the object.
      *
      * @param menuTitle specifies the title of the menu. The title will be displayed as the first line in the menu.
-     * @param parent specifies the parent menu to go back to if the BACK button is pressed. If this is the root menu,
-     *               it can be set to null.
      * @param minValue specifies the minimum value of the value range.
      * @param maxValue specifies the maximum value of the value range.
      * @param valueStep specifies the value step.
@@ -114,18 +109,15 @@ public class FtcValueMenu extends FtcMenu
      * @param valueFormat specifies the format string for the value.
      */
     public FtcValueMenu(
-            String menuTitle, FtcMenu parent, double minValue, double maxValue, double valueStep, double defaultValue,
-            String valueFormat)
+        String menuTitle, double minValue, double maxValue, double valueStep, double defaultValue, String valueFormat)
     {
-        this(menuTitle, parent, null, minValue, maxValue, valueStep, defaultValue, valueFormat);
+        this(menuTitle, null, minValue, maxValue, valueStep, defaultValue, valueFormat);
     }   //FtcValueMenu
 
     /**
-     * Constructor: Create an instance of the object.
+     * Constructor: Creates an instance of the object.
      *
      * @param menuTitle specifies the title of the menu. The title will be displayed as the first line in the menu.
-     * @param parent specifies the parent menu to go back to if the BACK button is pressed. If this is the root menu,
-     *               it can be set to null.
      * @param minValue specifies the minimum value of the value range.
      * @param maxValue specifies the maximum value of the value range.
      * @param valueStep specifies the value step.
@@ -133,20 +125,38 @@ public class FtcValueMenu extends FtcMenu
      * @param valueFormat specifies the format string for the value.
      */
     public FtcValueMenu(
-        String menuTitle, FtcMenu parent, double minValue, double maxValue, double valueStep,
-        DefaultValue defaultValue, String valueFormat)
+        String menuTitle, double minValue, double maxValue, double valueStep, DefaultValue defaultValue,
+        String valueFormat)
     {
-        this(menuTitle, parent, null, minValue, maxValue, valueStep, defaultValue, valueFormat);
+        this(menuTitle, null, minValue, maxValue, valueStep, defaultValue, valueFormat);
     }   //FtcValueMenu
 
     /**
-     * This method sets the next menu to go to after pressing ENTER on the value menu.
+     * This method sets the next menu to go to after pressing ENTER on the value menu. It replaces a child menu
+     * selector set before.
      *
      * @param childMenu specifies the child menu.
+     * @return this object for chaining.
      */
-    public void setChildMenu(FtcMenu childMenu)
+    public FtcValueMenu setChildMenu(FtcMenu childMenu)
     {
+        this.childMenuSelector = null;
         this.childMenu = childMenu;
+        return this;
+    }   //setChildMenu
+
+    /**
+     * This method sets the method to call to determine the next menu to go to after pressing ENTER on the value menu
+     * (e.g. depending on the value entered). It replaces a fixed child menu set before.
+     *
+     * @param childMenuSelector specifies the method to call to determine the child menu.
+     * @return this object for chaining.
+     */
+    public FtcValueMenu setChildMenu(ChildMenuSelector childMenuSelector)
+    {
+        this.childMenuSelector = childMenuSelector;
+        this.childMenu = null;
+        return this;
     }   //setChildMenu
 
     /**
@@ -216,18 +226,20 @@ public class FtcValueMenu extends FtcMenu
     }   //menuAltDown
 
     /**
-     * This method returns the child menu.
+     * This method returns the child menu. With a child menu selector, it calls the selector to determine it.
      *
-     * @return child menu.
+     * @return child menu, null if none.
      */
+    @Override
     public FtcMenu getChildMenu()
     {
-        return childMenu;
+        return childMenuSelector != null? childMenuSelector.selectChildMenu(): childMenu;
     }   //getChildMenu
 
     /**
      * This method displays the menu on the dashboard with the current value in the specified format.
      */
+    @Override
     public void displayMenu()
     {
         dashboard.clearDisplay();
@@ -240,7 +252,9 @@ public class FtcValueMenu extends FtcMenu
         {
             currValue = defaultValue.getValue();
         }
-        dashboard.displayPrintf(0, "%s" + valueFormat + "%s", getTitle(), currValue, childMenu != null? " ...": "");
+        dashboard.displayPrintf(
+            0, "%s" + valueFormat + "%s", getTitle(), currValue,
+            childMenuSelector != null || childMenu != null? " ...": "");
         dashboard.refreshDisplay();
     }   //displayMenu
 

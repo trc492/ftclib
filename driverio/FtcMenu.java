@@ -22,6 +22,8 @@
 
 package ftclib.driverio;
 
+import java.util.ArrayDeque;
+
 import ftclib.robotcore.FtcOpMode;
 import trclib.timer.TrcTimer;
 
@@ -45,20 +47,15 @@ import trclib.timer.TrcTimer;
  */
 public abstract class FtcMenu
 {
-    public interface ChildMenuSelector
-    {
-        FtcMenu selectChildMenu();
-    }   //interface ChildMenuSelector
-
     /**
      * This method allows this class to displays the menu on the Driver Station.
      */
     public abstract void displayMenu();
 
     /**
-     * This method allows this class to get the child menu.
+     * This method allows this class to get the child menu. It is called when the ENTER button is pressed.
      *
-     * @return child menu.
+     * @return child menu, null if this is the last menu.
      */
     public abstract FtcMenu getChildMenu();
 
@@ -138,6 +135,22 @@ public abstract class FtcMenu
 
     }   //interface MenuButtons
 
+    /**
+     * This interface is implemented by the caller to determine the child menu at run time, when the ENTER button is
+     * pressed, instead of a fixed child menu (e.g. the next menu depends on choices made in earlier menus).
+     */
+    @FunctionalInterface
+    public interface ChildMenuSelector
+    {
+        /**
+         * This method is called when the ENTER button is pressed to determine the next menu to go to.
+         *
+         * @return child menu to go to, null if this is the last menu.
+         */
+        FtcMenu selectChildMenu();
+
+    }   //interface ChildMenuSelector
+
     private static final long LOOP_INTERVAL_MSEC        = 20;       //in msec.
 
     private static final int MENUBUTTON_BACK            = (1);
@@ -150,9 +163,9 @@ public abstract class FtcMenu
     protected final FtcDashboard dashboard;
     private final FtcOpMode opMode;
     private final String menuTitle;
-    private final FtcMenu parent;
     private final MenuButtons menuButtons;
 
+    private static final ArrayDeque<FtcMenu> menuStack = new ArrayDeque<>();
     private static int prevButtonStates = 0;
     private static FtcMenu currMenu = null;
 
@@ -160,11 +173,9 @@ public abstract class FtcMenu
      * Constructor: Creates an instance of the object.
      *
      * @param menuTitle specifies the title of the menu. The title will be displayed as the first line in the menu.
-     * @param parent specifies the parent menu to go back to if the BACK button is pressed. If this is the root menu,
-     *               it can be set to null.
      * @param menuButtons specifies the object that implements the MenuButtons interface.
      */
-    protected FtcMenu(String menuTitle, FtcMenu parent, MenuButtons menuButtons)
+    protected FtcMenu(String menuTitle, MenuButtons menuButtons)
     {
         if (menuTitle == null)
         {
@@ -174,19 +185,8 @@ public abstract class FtcMenu
         dashboard = FtcDashboard.getInstance();
         opMode = FtcOpMode.getInstance();
         this.menuTitle = menuTitle;
-        this.parent = parent;
         this.menuButtons = menuButtons;
     }   //FtcMenu
-
-    /**
-     * This method returns the parent menu of this menu.
-     *
-     * @return parent menu (can be null if this menu is the root menu).
-     */
-    public FtcMenu getParentMenu()
-    {
-        return parent;
-    }   //getParentMenu
 
     /**
      * This method returns the title text of this menu.
@@ -206,13 +206,14 @@ public abstract class FtcMenu
      */
     public static void setRootMenu(FtcMenu rootMenu)
     {
+        menuStack.clear();
         currMenu = rootMenu;
     }   //setRootMenu
 
     /**
      * This method traverses the menu tree from the given root menu displaying each menu and waiting for the user
      * to respond to a menu. After the user responded to a menu, it will go to the next menu in the tree. If the
-     * user cancels the menu, it will go back to the parent menu where it came from. If there is no next menu, the
+     * user cancels the menu, it will go back to the menu where it came from. If there is no next menu, the
      * traversal is ended. Note: this is a static method, meaning you can call it without a menu instance. Also note
      * that this is a blocking call so this should not be called in a multitasking robot loop such as in the execution
      * of a state machine. To use the menus in a multitasking environment, you must use the runMenus() method instead.
@@ -261,21 +262,26 @@ public abstract class FtcMenu
                 if ((buttonsPressed & MENUBUTTON_BACK) != 0)
                 {
                     //
-                    // MenuBack is pressed, goto parent menu unless it's already the root menu. If at root menu,
-                    // stay on it.
+                    // MenuBack is pressed, go back to the menu we came from (the same menu can be reached from
+                    // different menus, e.g. shared or dynamically selected child menus). If at root menu, stay on it.
                     //
-                    FtcMenu parentMenu = currMenu.getParentMenu();
-                    if (parentMenu != null)
+                    if (!menuStack.isEmpty())
                     {
-                        currMenu = parentMenu;
+                        currMenu = menuStack.pop();
                     }
                 }
                 else if ((buttonsPressed & MENUBUTTON_ENTER) != 0)
                 {
                     //
-                    // MenuEnter is pressed, goto the child menu. If there is none, we are done.
+                    // MenuEnter is pressed, goto the child menu and remember where we came from for MenuBack. If
+                    // there is none, we are done.
                     //
-                    currMenu = currMenu.getChildMenu();
+                    FtcMenu childMenu = currMenu.getChildMenu();
+                    if (childMenu != null)
+                    {
+                        menuStack.push(currMenu);
+                    }
+                    currMenu = childMenu;
                 }
                 else if ((buttonsPressed & MENUBUTTON_UP) != 0)
                 {
