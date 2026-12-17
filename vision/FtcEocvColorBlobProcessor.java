@@ -304,7 +304,7 @@ public class FtcEocvColorBlobProcessor implements TrcOpenCvPipeline, VisionProce
             pipelineParams.annotation.drawRotatedRect = drawRotatedRect;
             pipelineParams.annotation.drawCrosshair = drawCrosshair;
         }
-    }   //setAnnotateEnabled
+    }   //enableAnnotation
 
     /**
      * This method disables image annotation.
@@ -335,25 +335,26 @@ public class FtcEocvColorBlobProcessor implements TrcOpenCvPipeline, VisionProce
     }   //isAnnotateEnabled
 
     /**
-     * This method sets the intermediate mat of the pipeline as the video output mat.
-     * Note: FTC supports multiple vision processors, so we don't control video output. Let's throw an exception here.
+     * This method sets the intermediate mat of the pipeline as the video output mat. The video output is shown only
+     * while this processor streams to Dashboard (enableDashboardStream): the Dashboard stream and the Driver Station
+     * view then show it with the annotations. Otherwise, the annotations are drawn on the camera frame.
      *
      * @param intermediateStep specifies the intermediate mat used as video output (0 is the original input frame).
      */
     @Override
     public void setVideoOutput(int intermediateStep)
     {
-        throw new UnsupportedOperationException("FTC does not support setting video output.");
+        colorBlobPipeline.setVideoOutput(intermediateStep);
     }   //setVideoOutput
 
     /**
-     * This method cycles to the next intermediate mat of the pipeline as the video output mat.
-     * Note: FTC supports multiple vision processors, so we don't control video output. Let's throw an exception here.
+     * This method cycles to the next intermediate mat of the pipeline as the video output mat. The video output is
+     * shown only while this processor streams to Dashboard (see setVideoOutput).
      */
     @Override
     public void setNextVideoOutput()
     {
-        throw new UnsupportedOperationException("FTC does not support setting video output.");
+        colorBlobPipeline.setNextVideoOutput();
     }   //setNextVideoOutput
 
     /**
@@ -641,6 +642,6 @@ public class FtcEocvColorBlobProcessor implements TrcOpenCvPipeline, VisionProce
             // Draw vertical crosshair
             canvas.drawLine(midX, 0.0f, midX, canvasHeight, linePaint);
         }
-    }   //drawAnnotation
+    }   //drawAnnotations
 
 }   //class FtcEocvColorBlobProcessor

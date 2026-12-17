@@ -964,6 +964,34 @@ public class FtcVisionManager
     }   //getWebcam
 
     /**
+     * This method steps the color blob video output of the active webcam to the next intermediate step of its color
+     * blob pipeline (e.g. the input frame, the color converted frame, each color's threshold mask), for tuning the
+     * color thresholds. The output is shown on Dashboard and the Driver Station only while the color blob processor
+     * streams to Dashboard: Params setStreamOptions streamColorBlobToDashboard set and the GameElement job enabled on
+     * that webcam.
+     */
+    public void setNextColorBlobVideoOutput()
+    {
+        for (WebcamVision webcamVision: webcamVisions)
+        {
+            if (webcamVision.colorBlobVision != null && webcamVision.webcam == activeWebcam)
+            {
+                webcamVision.colorBlobVision.getVisionProcessor().setNextVideoOutput();
+                if (params.streamColorBlobToDashboard)
+                {
+                    tracer.traceInfo(instanceName, "%s: next color blob video output.", webcamVision.camInfo.camName);
+                }
+                else
+                {
+                    tracer.traceWarn(
+                        instanceName, "%s: color blob video output not shown (color blob Dashboard stream is off).",
+                        webcamVision.camInfo.camName);
+                }
+            }
+        }
+    }   //setNextColorBlobVideoOutput
+
+    /**
      * This method sets the webcam focus: fixed focus at the given focus length, or autofocus. FtcVision changes the
      * camera only if it differs, because the camera may keep its focus mode from a previous OpMode until it is power
      * cycled.
