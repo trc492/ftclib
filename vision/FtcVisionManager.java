@@ -34,6 +34,7 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumSet;
 
 import ftclib.driverio.FtcDashboard;
@@ -45,11 +46,12 @@ import trclib.vision.TrcVision;
 
 /**
  * This class manages the robot's cameras (one Limelight and up to two webcams) and their vision jobs. Each camera is
- * given a list of jobs (AprilTag, GameElement). A camera can have several jobs and several cameras can share a job.
- * The detect methods ask every camera that has the job and return the closest result, so callers don't need to know
- * which camera does what.
+ * given a list of jobs (AprilTag, GameElement) it can do. A camera can have several jobs and several cameras can
+ * share a job. Jobs are enabled per camera (or on every camera that has them), so a camera only runs the jobs it is
+ * doing now and can change roles at run time. The detect methods merge the results of every camera with the job
+ * enabled (or of one given camera) and sort them, so callers don't need to know which camera does what.
  * <p>
- * Webcams share one vision portal. With two webcams, only the active one sends frames, and only its processors of the
+ * Webcams share one vision portal. With two webcams, only the active one sends frames, and only its processors of its
  * enabled jobs are enabled, so each result uses its own webcam's camera pose. Webcams detect game elements by color
  * blob (EOCV). The Limelight runs one pipeline at a time: AprilTag for the AprilTag job, and the pipeline of its game
  * element method (ColorBlob, Python or NeuralNet) for the GameElement job. Switching pipelines costs a few frames.
@@ -366,6 +368,7 @@ public class FtcVisionManager
         final WebcamName webcam;
         final FtcVisionAprilTag aprilTagVision;
         final FtcVisionEocvColorBlob colorBlobVision;
+        final EnumSet<VisionJob> enabledJobs = EnumSet.noneOf(VisionJob.class);
 
         /**
          * Constructor: Creates an instance of the object.
@@ -384,6 +387,17 @@ public class FtcVisionManager
             this.aprilTagVision = aprilTagVision;
             this.colorBlobVision = colorBlobVision;
         }   //WebcamVision
+
+        /**
+         * This method checks if the webcam has the given vision job.
+         *
+         * @param job specifies the vision job.
+         * @return true if the webcam has the job, false otherwise.
+         */
+        boolean hasJob(VisionJob job)
+        {
+            return job == VisionJob.AprilTag? aprilTagVision != null: colorBlobVision != null;
+        }   //hasJob
     }   //class WebcamVision
 
     public final TrcDbgTrace tracer;
@@ -391,7 +405,7 @@ public class FtcVisionManager
     private final Params params;
     private final FtcCameraStreamProcessor cameraStreamProcessor;
     private final ArrayList<WebcamVision> webcamVisions = new ArrayList<>();
-    private final EnumSet<VisionJob> enabledJobs = EnumSet.noneOf(VisionJob.class);
+    private final EnumSet<VisionJob> limelightEnabledJobs = EnumSet.noneOf(VisionJob.class);
     private final FtcLimelightVision limelightVision;
     private final FtcVision ftcVision;
     private WebcamName activeWebcam = null;
@@ -625,39 +639,119 @@ public class FtcVisionManager
     //
 
     /**
-     * This method checks if any camera has the given vision job.
+     * This method checks if a camera has the given vision job (it can do the job).
      *
+     * @param camInfo specifies the camera to check, null for any camera.
      * @param job specifies the vision job.
-     * @return true if any camera has the job, false otherwise.
+     * @return true if the camera (any camera if camInfo is null) has the job, false otherwise.
      */
-    public boolean hasVisionJob(VisionJob job)
+    public boolean hasVisionJob(TrcVision.CameraInfo camInfo, VisionJob job)
     {
-        boolean hasJob = limelightVision != null && params.limelightJobs.contains(job);
+        boolean hasJob =
+            limelightVision != null && (camInfo == null || camInfo == params.limelightInfo) &&
+            params.limelightJobs.contains(job);
 
         // Stop at the first camera that has the job.
         for (int i = 0; !hasJob && i < webcamVisions.size(); i++)
         {
             WebcamVision webcamVision = webcamVisions.get(i);
-
-            hasJob = job == VisionJob.AprilTag && webcamVision.aprilTagVision != null ||
-                     job == VisionJob.GameElement && webcamVision.colorBlobVision != null;
+            hasJob = (camInfo == null || webcamVision.camInfo == camInfo) && webcamVision.hasJob(job);
         }
 
         return hasJob;
     }   //hasVisionJob
 
     /**
-     * This method enables/disables a vision job on all cameras that have it. On the webcams, it enables/disables the
-     * job's vision processor of the active webcam. On the Limelight, enabling switches to the job's pipeline and
-     * disabling switches to another enabled job of the Limelight, or turns the Limelight off if there is none.
-     * Switching pipelines costs a few frames: enable the job ahead of the detect calls.
+     * This method enables/disables a vision job on a camera, or on every camera that has it. On a webcam, it
+     * enables/disables the job's vision processor (only while it is the active webcam). On the Limelight, enabling
+     * switches to the job's pipeline and disabling switches to another enabled job of the Limelight, or turns the
+     * Limelight off if there is none. Switching pipelines costs a few frames: enable the job ahead of the detect calls.
+     * Disable the jobs a camera doesn't need so it doesn't run their processing.
      *
+     * @param camInfo specifies the camera, null for every camera that has the job.
      * @param job specifies the vision job.
      * @param enabled specifies true to enable, false to disable.
+     * @throws UnsupportedOperationException if the given camera doesn't have the job.
      */
-    public void setVisionJobEnabled(VisionJob job, boolean enabled)
+    public void setVisionJobEnabled(TrcVision.CameraInfo camInfo, VisionJob job, boolean enabled)
     {
-        tracer.traceInfo(instanceName, "%s vision job %s.", enabled? "Enabling": "Disabling", job);
+        boolean found = false;
+
+        tracer.traceInfo(
+            instanceName, "%s vision job %s on %s.", enabled? "Enabling": "Disabling", job,
+            camInfo != null? camInfo.camName: "every camera");
+        for (WebcamVision webcamVision: webcamVisions)
+        {
+            if ((camInfo == null || webcamVision.camInfo == camInfo) && webcamVision.hasJob(job))
+            {
+                setJobEnabled(webcamVision.enabledJobs, job, enabled);
+                found = true;
+            }
+        }
+
+        if (limelightVision != null && (camInfo == null || camInfo == params.limelightInfo) &&
+            params.limelightJobs.contains(job))
+        {
+            setJobEnabled(limelightEnabledJobs, job, enabled);
+            updateLimelightPipeline(enabled? job: null);
+            found = true;
+        }
+
+        if (camInfo != null && !found)
+        {
+            throw new UnsupportedOperationException(
+                instanceName + ": " + camInfo.camName + " doesn't have the " + job + " job.");
+        }
+        updateWebcamProcessors();
+    }   //setVisionJobEnabled
+
+    /**
+     * This method checks if a vision job is enabled on a camera.
+     *
+     * @param camInfo specifies the camera to check, null for any camera.
+     * @param job specifies the vision job.
+     * @return true if the job is enabled on the camera (any camera if camInfo is null), false otherwise.
+     */
+    public boolean isVisionJobEnabled(TrcVision.CameraInfo camInfo, VisionJob job)
+    {
+        boolean enabled =
+            limelightVision != null && (camInfo == null || camInfo == params.limelightInfo) &&
+            limelightEnabledJobs.contains(job);
+
+        // Stop at the first camera that has the job enabled.
+        for (int i = 0; !enabled && i < webcamVisions.size(); i++)
+        {
+            WebcamVision webcamVision = webcamVisions.get(i);
+            enabled = (camInfo == null || webcamVision.camInfo == camInfo) && webcamVision.enabledJobs.contains(job);
+        }
+
+        return enabled;
+    }   //isVisionJobEnabled
+
+    /**
+     * This method disables all vision jobs on all cameras.
+     */
+    public void disableAllVisionJobs()
+    {
+        tracer.traceInfo(instanceName, "Disabling all vision jobs.");
+        for (WebcamVision webcamVision: webcamVisions)
+        {
+            webcamVision.enabledJobs.clear();
+        }
+        limelightEnabledJobs.clear();
+        updateWebcamProcessors();
+        updateLimelightPipeline(null);
+    }   //disableAllVisionJobs
+
+    /**
+     * This method adds a job to or removes it from a set of enabled jobs.
+     *
+     * @param enabledJobs specifies the set of enabled jobs.
+     * @param job specifies the vision job.
+     * @param enabled specifies true to add, false to remove.
+     */
+    private static void setJobEnabled(EnumSet<VisionJob> enabledJobs, VisionJob job, boolean enabled)
+    {
         if (enabled)
         {
             enabledJobs.add(job);
@@ -666,34 +760,7 @@ public class FtcVisionManager
         {
             enabledJobs.remove(job);
         }
-        updateWebcamProcessors();
-        updateLimelightPipeline(enabled? job: null);
-    }   //setVisionJobEnabled
-
-    /**
-     * This method checks if a vision job is enabled.
-     *
-     * @param job specifies the vision job.
-     * @return true if enabled, false if disabled.
-     */
-    public boolean isVisionJobEnabled(VisionJob job)
-    {
-        return enabledJobs.contains(job);
-    }   //isVisionJobEnabled
-
-    /**
-     * This method disables all vision jobs.
-     */
-    public void disableAllVisionJobs()
-    {
-        for (VisionJob job: VisionJob.values())
-        {
-            if (enabledJobs.contains(job))
-            {
-                setVisionJobEnabled(job, false);
-            }
-        }
-    }   //disableAllVisionJobs
+    }   //setJobEnabled
 
     /**
      * This method enables the vision processors of the enabled jobs on the active webcam and disables all the
@@ -709,12 +776,12 @@ public class FtcVisionManager
             {
                 setVisionProcessorEnabled(
                     webcamVision.aprilTagVision.getVisionProcessor(),
-                    active && enabledJobs.contains(VisionJob.AprilTag));
+                    active && webcamVision.enabledJobs.contains(VisionJob.AprilTag));
             }
 
             if (webcamVision.colorBlobVision != null)
             {
-                boolean enabled = active && enabledJobs.contains(VisionJob.GameElement);
+                boolean enabled = active && webcamVision.enabledJobs.contains(VisionJob.GameElement);
                 FtcEocvColorBlobProcessor processor = webcamVision.colorBlobVision.getVisionProcessor();
 
                 if (enabled != isVisionProcessorEnabled(processor))
@@ -751,7 +818,7 @@ public class FtcVisionManager
             {
                 newJob = requestedJob;
             }
-            else if (currJob != null && enabledJobs.contains(currJob))
+            else if (currJob != null && limelightEnabledJobs.contains(currJob))
             {
                 newJob = currJob;
             }
@@ -759,7 +826,7 @@ public class FtcVisionManager
             {
                 for (VisionJob job: params.limelightJobs)
                 {
-                    if (enabledJobs.contains(job))
+                    if (limelightEnabledJobs.contains(job))
                     {
                         newJob = job;
                         break;
@@ -773,7 +840,6 @@ public class FtcVisionManager
 
                 limelightVision.setVisionEnabled(
                     pipeline != null? params.limelightPipelineIndices[pipeline.ordinal()]: -1);
-                limelightVision.setStatusResultType(pipeline != null? getLimelightResultType(pipeline): null);
                 tracer.traceInfo(instanceName, "Limelight job: %s -> %s (pipeline %s).", currJob, newJob, pipeline);
             }
         }
@@ -843,39 +909,6 @@ public class FtcVisionManager
 
         return pipeline;
     }   //getLimelightPipeline
-
-    /**
-     * This method returns the result type of the given Limelight pipeline, for reading its results.
-     *
-     * @param pipeline specifies the Limelight pipeline.
-     * @return result type of the pipeline.
-     */
-    private static FtcLimelightVision.ResultType getLimelightResultType(LimelightPipeline pipeline)
-    {
-        FtcLimelightVision.ResultType resultType;
-
-        switch (pipeline)
-        {
-            case AprilTag:
-                resultType = FtcLimelightVision.ResultType.Fiducial;
-                break;
-
-            case ColorBlob:
-                resultType = FtcLimelightVision.ResultType.Color;
-                break;
-
-            case Python:
-                resultType = FtcLimelightVision.ResultType.Python;
-                break;
-
-            case NeuralNet:
-            default:
-                resultType = FtcLimelightVision.ResultType.Detector;
-                break;
-        }
-
-        return resultType;
-    }   //getLimelightResultType
 
     //
     // Webcams.
@@ -1071,63 +1104,116 @@ public class FtcVisionManager
     //
 
     /**
-     * This method detects single AprilTags with every camera that has the AprilTag job enabled and returns the
-     * closest one.
+     * This method detects single AprilTags with every camera that has the AprilTag job enabled and returns all of
+     * them, merged into one list and sorted.
      *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected AprilTags best first, null for closest first.
+     * @param aprilTagIds specifies the IDs of the AprilTags to look for, none or null for any.
+     * @return sorted list of detected AprilTags, null if none.
+     */
+    public ArrayList<TrcVision.TargetInfo> detectAprilTags(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator, int... aprilTagIds)
+    {
+        return findAprilTags(camInfo, aprilTagIds, null, false, comparator);
+    }   //detectAprilTags
+
+    /**
+     * This method detects AprilTag clusters with every camera that has the AprilTag job enabled and returns all of
+     * them, merged into one list and sorted. The Limelight doesn't support clusters.
+     *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected clusters best first, null for closest first.
+     * @param clusterNames specifies the names of the clusters to look for (a cluster matches if its name contains
+     *        one of them), none or null for any.
+     * @return sorted list of detected AprilTag clusters, null if none.
+     */
+    public ArrayList<TrcVision.TargetInfo> detectAprilTagClusters(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator, String... clusterNames)
+    {
+        return findAprilTags(camInfo, null, clusterNames, true, comparator);
+    }   //detectAprilTagClusters
+
+    /**
+     * This method detects single AprilTags with every camera that has the AprilTag job enabled and returns the best
+     * one according to the comparator.
+     *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected AprilTags best first, null for the closest.
      * @param aprilTagIds specifies the IDs of the AprilTags to look for, none or null for any.
      * @return detected AprilTag info, null if none.
      */
-    public TrcVision.TargetInfo detectAprilTag(int... aprilTagIds)
+    public TrcVision.TargetInfo detectAprilTag(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator, int... aprilTagIds)
     {
-        return findAprilTag(aprilTagIds, null, false);
+        return getFirstTarget(detectAprilTags(camInfo, comparator, aprilTagIds));
     }   //detectAprilTag
 
     /**
-     * This method detects AprilTag clusters with every camera that has the AprilTag job enabled and returns the
-     * closest one. The Limelight doesn't support clusters.
+     * This method detects AprilTag clusters with every camera that has the AprilTag job enabled and returns the best
+     * one according to the comparator. The Limelight doesn't support clusters.
      *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected clusters best first, null for the closest.
      * @param clusterNames specifies the names of the clusters to look for (a cluster matches if its name contains
      *        one of them), none or null for any.
      * @return detected AprilTag cluster info, null if none.
      */
-    public TrcVision.TargetInfo detectAprilTag(String... clusterNames)
+    public TrcVision.TargetInfo detectAprilTag(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator, String... clusterNames)
     {
-        return findAprilTag(null, clusterNames, true);
+        return getFirstTarget(detectAprilTagClusters(camInfo, comparator, clusterNames));
     }   //detectAprilTag
 
     /**
-     * This method detects any single AprilTag and returns the closest one.
+     * This method detects any single AprilTag and returns the best one according to the comparator.
      *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected AprilTags best first, null for the closest.
      * @return detected AprilTag info, null if none.
      */
-    public TrcVision.TargetInfo detectAnySingleAprilTag()
+    public TrcVision.TargetInfo detectAnySingleAprilTag(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator)
     {
-        return findAprilTag(null, null, false);
+        return getFirstTarget(findAprilTags(camInfo, null, null, false, comparator));
     }   //detectAnySingleAprilTag
 
     /**
-     * This method detects any AprilTag cluster and returns the closest one.
+     * This method detects any AprilTag cluster and returns the best one according to the comparator.
      *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected clusters best first, null for the closest.
      * @return detected AprilTag cluster info, null if none.
      */
-    public TrcVision.TargetInfo detectAnyAprilTagCluster()
+    public TrcVision.TargetInfo detectAnyAprilTagCluster(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator)
     {
-        return findAprilTag(null, null, true);
+        return getFirstTarget(findAprilTags(camInfo, null, null, true, comparator));
     }   //detectAnyAprilTagCluster
 
     /**
-     * This method uses vision to find an AprilTag (single or cluster) and returns the robot's field pose computed
-     * from it.
+     * This method uses vision to find an AprilTag (single, or cluster if no single AprilTag is detected) and returns
+     * the robot's field pose computed from it.
      *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected AprilTags best first, null for the closest.
      * @return robot field pose, null if no AprilTag is detected.
      */
-    public TrcPose2D getRobotFieldPose()
+    public TrcPose2D getRobotFieldPose(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator)
     {
-        TrcVision.TargetInfo aprilTagInfo = detectAnySingleAprilTag();
+        TrcVision.TargetInfo aprilTagInfo = detectAnySingleAprilTag(camInfo, comparator);
 
         if (aprilTagInfo == null)
         {
-            aprilTagInfo = detectAnyAprilTagCluster();
+            aprilTagInfo = detectAnyAprilTagCluster(camInfo, comparator);
         }
 
         return aprilTagInfo != null? aprilTagInfo.getRobotPose(): null;
@@ -1135,153 +1221,150 @@ public class FtcVisionManager
 
     /**
      * This method detects single AprilTags or AprilTag clusters with every camera that has the AprilTag job enabled
-     * and returns the closest one.
+     * and returns all of them, merged into one list and sorted.
      *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
      * @param aprilTagIds specifies the IDs of the single AprilTags to look for, null for any.
      * @param clusterNames specifies the names of the clusters to look for, null for any.
      * @param cluster specifies true to look for clusters, false for single AprilTags.
-     * @return detected AprilTag info, null if none.
+     * @param comparator specifies the comparator that sorts the detected AprilTags best first, null for closest first.
+     * @return sorted list of detected AprilTags, null if none.
      */
-    private TrcVision.TargetInfo findAprilTag(int[] aprilTagIds, String[] clusterNames, boolean cluster)
+    private ArrayList<TrcVision.TargetInfo> findAprilTags(
+        TrcVision.CameraInfo camInfo, int[] aprilTagIds, String[] clusterNames, boolean cluster,
+        Comparator<? super TrcVision.TargetInfo> comparator)
     {
-        TrcVision.TargetInfo bestTarget = null;
+        ArrayList<TrcVision.TargetInfo> targets = new ArrayList<>();
 
         if (aprilTagIds != null && aprilTagIds.length == 0) aprilTagIds = null;
         if (clusterNames != null && clusterNames.length == 0) clusterNames = null;
 
-        if (enabledJobs.contains(VisionJob.AprilTag))
+        for (WebcamVision webcamVision: webcamVisions)
         {
-            for (WebcamVision webcamVision: webcamVisions)
+            // Only the active webcam has its processors enabled.
+            if (webcamVision.enabledJobs.contains(VisionJob.AprilTag) && webcamVision.webcam == activeWebcam &&
+                (camInfo == null || webcamVision.camInfo == camInfo))
             {
-                // Only the active webcam has its processors enabled.
-                if (webcamVision.aprilTagVision != null && webcamVision.webcam == activeWebcam)
-                {
-                    bestTarget = getCloserTarget(
-                        bestTarget,
-                        cluster? webcamVision.aprilTagVision.getBestDetectedCluster(null, null, clusterNames):
-                                 webcamVision.aprilTagVision.getBestDetectedSingle(null, null, aprilTagIds));
-                }
-            }
-
-            if (getLimelightJob() == VisionJob.AprilTag)
-            {
-                if (!cluster)
-                {
-                    bestTarget = getCloserTarget(
-                        bestTarget,
-                        limelightVision.getBestDetectedTarget(
-                            FtcLimelightVision.ResultType.Fiducial, null, aprilTagIds));
-                }
-                else if (!limelightClusterWarned)
-                {
-                    tracer.traceWarn(instanceName, "Limelight doesn't support AprilTag clusters, use a webcam.");
-                    limelightClusterWarned = true;
-                }
+                addTargets(
+                    targets,
+                    cluster? webcamVision.aprilTagVision.getDetectedClusters(null, clusterNames):
+                             webcamVision.aprilTagVision.getDetectedSingles(null, aprilTagIds));
             }
         }
 
-        if (bestTarget != null)
+        if (getLimelightJob() == VisionJob.AprilTag && (camInfo == null || camInfo == params.limelightInfo))
         {
-            onTargetDetected(VisionJob.AprilTag, bestTarget);
+            if (!cluster)
+            {
+                addTargets(
+                    targets,
+                    limelightVision.getDetectedTargets(FtcLimelightVision.ResultType.Fiducial, null, aprilTagIds));
+            }
+            else if (!limelightClusterWarned)
+            {
+                tracer.traceWarn(instanceName, "Limelight doesn't support AprilTag clusters, use a webcam.");
+                limelightClusterWarned = true;
+            }
         }
 
-        if (statusUpdateLine != -1)
-        {
-            FtcDashboard.getInstance().displayPrintf(
-                statusUpdateLine, "AprilTag%s: %s",
-                cluster? Arrays.toString(clusterNames): Arrays.toString(aprilTagIds),
-                bestTarget != null? bestTarget: "Not found.");
-        }
-
-        return bestTarget;
-    }   //findAprilTag
+        return finishDetection(
+            VisionJob.AprilTag, targets, comparator,
+            cluster? Arrays.toString(clusterNames): Arrays.toString(aprilTagIds));
+    }   //findAprilTags
 
     //
     // Game element detection.
     //
 
     /**
-     * This method detects game elements with every camera that has the GameElement job enabled and returns the
-     * closest one: webcams by color blob (EOCV), the Limelight by its game element method (ColorBlob, Python or
-     * NeuralNet). The Limelight built-in color pipeline detects the one color it is configured for and ignores the
-     * given game element.
+     * This method detects game elements with every camera that has the GameElement job enabled and returns all of
+     * them, merged into one list and sorted: webcams by color blob (EOCV), the Limelight by its game element method
+     * (ColorBlob, Python or NeuralNet). The Limelight built-in color pipeline detects the one color it is configured
+     * for and ignores the given game element.
      *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected game elements best first, null for closest
+     *        first.
+     * @param gameElement specifies the game element to look for, null for any.
+     * @return sorted list of detected game elements, null if none.
+     */
+    public ArrayList<TrcVision.TargetInfo> detectGameElements(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator, GameElement gameElement)
+    {
+        ArrayList<TrcVision.TargetInfo> targets = new ArrayList<>();
+
+        for (WebcamVision webcamVision: webcamVisions)
+        {
+            // Only the active webcam has its processors enabled.
+            if (webcamVision.enabledJobs.contains(VisionJob.GameElement) && webcamVision.webcam == activeWebcam &&
+                (camInfo == null || webcamVision.camInfo == camInfo))
+            {
+                addTargets(
+                    targets, webcamVision.colorBlobVision.getDetectedTargets(this::colorBlobFilter, gameElement, null));
+            }
+        }
+
+        if (getLimelightJob() == VisionJob.GameElement && (camInfo == null || camInfo == params.limelightInfo))
+        {
+            addTargets(targets, getLimelightGameElements(gameElement));
+        }
+
+        return finishDetection(VisionJob.GameElement, targets, comparator, "[" + gameElement + "]");
+    }   //detectGameElements
+
+    /**
+     * This method detects game elements with every camera that has the GameElement job enabled and returns the best
+     * one according to the comparator (see detectGameElements).
+     *
+     * @param camInfo specifies the camera to detect with, null for every camera with the job enabled. A webcam
+     *        detects only while it is the active webcam (setActiveWebcam).
+     * @param comparator specifies the comparator that sorts the detected game elements best first, null for the
+     *        closest.
      * @param gameElement specifies the game element to look for, null for any.
      * @return detected game element info, null if none.
      */
-    public TrcVision.TargetInfo detectGameElement(GameElement gameElement)
+    public TrcVision.TargetInfo detectGameElement(
+        TrcVision.CameraInfo camInfo, Comparator<? super TrcVision.TargetInfo> comparator, GameElement gameElement)
     {
-        TrcVision.TargetInfo bestTarget = null;
-
-        if (enabledJobs.contains(VisionJob.GameElement))
-        {
-            for (WebcamVision webcamVision: webcamVisions)
-            {
-                // Only the active webcam has its processors enabled.
-                if (webcamVision.colorBlobVision != null && webcamVision.webcam == activeWebcam)
-                {
-                    bestTarget = getCloserTarget(
-                        bestTarget,
-                        webcamVision.colorBlobVision.getBestDetectedTarget(
-                            this::colorBlobFilter, gameElement, this::compareTargetDistance));
-                }
-            }
-
-            if (getLimelightJob() == VisionJob.GameElement)
-            {
-                bestTarget = getCloserTarget(bestTarget, getLimelightGameElement(gameElement));
-            }
-        }
-
-        if (bestTarget != null)
-        {
-            onTargetDetected(VisionJob.GameElement, bestTarget);
-        }
-
-        if (statusUpdateLine != -1)
-        {
-            FtcDashboard.getInstance().displayPrintf(
-                statusUpdateLine, "GameElement[%s]: %s", gameElement, bestTarget != null? bestTarget: "Not found.");
-        }
-
-        return bestTarget;
+        return getFirstTarget(detectGameElements(camInfo, comparator, gameElement));
     }   //detectGameElement
 
     /**
-     * This method gets the game element detected by the Limelight with its game element method.
+     * This method gets the game elements detected by the Limelight with its game element method.
      *
      * @param gameElement specifies the game element to look for, null for any.
-     * @return detected game element info, null if none.
+     * @return detected game elements, null if none.
      */
-    private TrcVision.TargetInfo getLimelightGameElement(GameElement gameElement)
+    private ArrayList<FtcLimelightVision.TargetInfo> getLimelightGameElements(GameElement gameElement)
     {
-        TrcVision.TargetInfo target;
+        ArrayList<FtcLimelightVision.TargetInfo> targets;
 
         switch (params.limelightGameElementMethod)
         {
             case ColorBlob:
                 // The built-in color pipeline detects the one color it is configured for.
-                target = limelightVision.getBestDetectedTarget(
-                    FtcLimelightVision.ResultType.Color, this::compareTargetDistance, null);
+                targets = limelightVision.getDetectedTargets(FtcLimelightVision.ResultType.Color, null, null);
                 break;
 
             case Python:
                 // The Python script takes the IDs of the game elements to look for as its inputs.
-                target = limelightVision.getBestDetectedTarget(
+                targets = limelightVision.getDetectedTargets(
                     FtcLimelightVision.ResultType.Python, null,
                     gameElement != null? new double[] {gameElement.getPythonInputId()}: null);
                 break;
 
             case NeuralNet:
             default:
-                target = limelightVision.getBestDetectedTarget(
-                    FtcLimelightVision.ResultType.Detector, this::compareTargetDistance,
+                targets = limelightVision.getDetectedTargets(
+                    FtcLimelightVision.ResultType.Detector, null,
                     gameElement != null? gameElement.getNeuralNetClassName(): null);
                 break;
         }
 
-        return target;
-    }   //getLimelightGameElement
+        return targets;
+    }   //getLimelightGameElements
 
     /**
      * This method is called by the webcam color blob vision to keep only the color blobs of the expected game
@@ -1296,30 +1379,71 @@ public class FtcVisionManager
         return context == null || target.label.equals(((GameElement) context).getColorBlobLabel());
     }   //colorBlobFilter
 
-    /**
-     * This method returns the closer of two detected targets.
-     *
-     * @param a specifies the first target, can be null.
-     * @param b specifies the second target, can be null.
-     * @return closer target, the non-null one if only one has a distance, null if both are null.
-     */
-    private TrcVision.TargetInfo getCloserTarget(TrcVision.TargetInfo a, TrcVision.TargetInfo b)
-    {
-        TrcVision.TargetInfo closer;
+    //
+    // Detection helpers.
+    //
 
-        if (a == null || b == null)
+    /**
+     * This method adds the targets detected by one camera to the merged list.
+     *
+     * @param targets specifies the merged list.
+     * @param cameraTargets specifies the targets detected by one camera, can be null.
+     */
+    private void addTargets(
+        ArrayList<TrcVision.TargetInfo> targets, ArrayList<? extends TrcVision.TargetInfo> cameraTargets)
+    {
+        if (cameraTargets != null)
         {
-            closer = a != null? a: b;
+            targets.addAll(cameraTargets);
+        }
+    }   //addTargets
+
+    /**
+     * This method finishes a detection: it sorts the merged list of all cameras, reports the best target to
+     * onTargetDetected and shows it on the status line if enabled.
+     *
+     * @param job specifies the vision job of the detection.
+     * @param targets specifies the merged list of the targets detected by all cameras.
+     * @param comparator specifies the comparator that sorts the targets best first, null for closest first.
+     * @param targetName specifies the name of what was looked for, for the status line.
+     * @return sorted list of detected targets, null if none.
+     */
+    private ArrayList<TrcVision.TargetInfo> finishDetection(
+        VisionJob job, ArrayList<TrcVision.TargetInfo> targets, Comparator<? super TrcVision.TargetInfo> comparator,
+        String targetName)
+    {
+        if (targets.isEmpty())
+        {
+            targets = null;
         }
         else
         {
-            Double distA = a.getTargetDistance();
-            Double distB = b.getTargetDistance();
-            closer = distB != null && (distA == null || distB < distA)? b: a;
+            if (targets.size() > 1)
+            {
+                targets.sort(comparator != null? comparator: this::compareTargetDistance);
+            }
+            onTargetDetected(job, targets.get(0));
         }
 
-        return closer;
-    }   //getCloserTarget
+        if (statusUpdateLine != -1)
+        {
+            FtcDashboard.getInstance().displayPrintf(
+                statusUpdateLine, "%s%s: %s", job, targetName, targets != null? targets.get(0): "Not found.");
+        }
+
+        return targets;
+    }   //finishDetection
+
+    /**
+     * This method returns the first (best) target of a sorted list.
+     *
+     * @param targets specifies the sorted list of targets, can be null.
+     * @return first target, null if the list is null.
+     */
+    private TrcVision.TargetInfo getFirstTarget(ArrayList<TrcVision.TargetInfo> targets)
+    {
+        return targets != null? targets.get(0): null;
+    }   //getFirstTarget
 
     /**
      * This method is called to sort targets by increasing target distance.

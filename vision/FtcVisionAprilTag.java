@@ -443,7 +443,7 @@ public class FtcVisionAprilTag
                 Math.toDegrees(angles[2]), Math.toDegrees(angles[1]), -Math.toDegrees(angles[0]));
         }   //ftcPoseToTrcPose3D
 
-    }   //class DetectedObject
+    }   //class TargetInfo
 
     /**
      * This class encapsulates all the parameters for creating the AprilTag vision processor. If this is not used,
@@ -624,22 +624,17 @@ public class FtcVisionAprilTag
     }   //getBestDetectedTarget
 
     /**
-     * This method returns the target info of the best detected single AprilTag.
+     * This method returns an array list of target info on the detected single AprilTags.
      *
-     * @param lastTimestamp specifies the timestamp of the detected target in a previous call, null if not provided.
-     *                      In the case when there is no fresh data, the last cached target data will be returned if
-     *                      it is newer than lastTimestamp.
      * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
      * @param aprilTagIds specifies the IDs of the AprilTags to look for, none or null if matching for any ID.
-     * @return information about the best detected target.
+     * @return sorted target info array list, null if none.
      */
-    public TargetInfo getBestDetectedSingle(
-        Double lastTimestamp, Comparator<? super TargetInfo> comparator, int... aprilTagIds)
+    public ArrayList<TargetInfo> getDetectedSingles(Comparator<? super TargetInfo> comparator, int... aprilTagIds)
     {
-        TargetInfo bestTarget = null;
         ArrayList<TargetInfo> detectedTargets = getDetectedTargets(null);
 
-        if (detectedTargets != null && !detectedTargets.isEmpty())
+        if (detectedTargets != null)
         {
             // Process the list backward to make sure removing members won't mess up iteration.
             for (int i = detectedTargets.size() - 1; i >= 0; i--)
@@ -654,21 +649,70 @@ public class FtcVisionAprilTag
                 }
             }
 
-            if (comparator != null && detectedTargets.size() > 1)
-            {
-                detectedTargets.sort(comparator);
-            }
-
-            if (!detectedTargets.isEmpty())
-            {
-                bestTarget = detectedTargets.get(0);
-                lastDetectedTarget = bestTarget;
-            }
+            detectedTargets = sortTargets(detectedTargets, comparator);
         }
 
-        if (bestTarget == null && lastTimestamp != null && lastDetectedTarget != null &&
-            lastDetectedTarget.timestampSec > lastTimestamp &&
-            lastDetectedTarget.aprilTagDetection instanceof AprilTagSingleDetection)
+        return detectedTargets;
+    }   //getDetectedSingles
+
+    /**
+     * This method returns an array list of target info on the detected AprilTag clusters.
+     *
+     * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
+     * @param clusterNames specifies the names of the clusters to look for, none or null if matching for any. A
+     *        cluster matches if its name contains any of the given names.
+     * @return sorted target info array list, null if none.
+     */
+    public ArrayList<TargetInfo> getDetectedClusters(Comparator<? super TargetInfo> comparator, String... clusterNames)
+    {
+        ArrayList<TargetInfo> detectedTargets = getDetectedTargets(null);
+
+        if (detectedTargets != null)
+        {
+            // Process the list backward to make sure removing members won't mess up iteration.
+            for (int i = detectedTargets.size() - 1; i >= 0; i--)
+            {
+                TargetInfo targetInfo = detectedTargets.get(i);
+                if (targetInfo.aprilTagDetection instanceof AprilTagSingleDetection ||
+                    clusterNames != null && clusterNames.length > 0 &&
+                    !matchClusterName(
+                        ((AprilTagClusterDetection) targetInfo.aprilTagDetection).metadata.name, clusterNames))
+                {
+                    // Not the one we want, remove it from the list.
+                    detectedTargets.remove(i);
+                }
+            }
+
+            detectedTargets = sortTargets(detectedTargets, comparator);
+        }
+
+        return detectedTargets;
+    }   //getDetectedClusters
+
+    /**
+     * This method returns the target info of the best detected single AprilTag.
+     *
+     * @param lastTimestamp specifies the timestamp of the detected target in a previous call, null if not provided.
+     *                      In the case when there is no fresh data, the last cached target data will be returned if
+     *                      it is newer than lastTimestamp.
+     * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
+     * @param aprilTagIds specifies the IDs of the AprilTags to look for, none or null if matching for any ID.
+     * @return information about the best detected target.
+     */
+    public TargetInfo getBestDetectedSingle(
+        Double lastTimestamp, Comparator<? super TargetInfo> comparator, int... aprilTagIds)
+    {
+        TargetInfo bestTarget = null;
+        ArrayList<TargetInfo> detectedTargets = getDetectedSingles(comparator, aprilTagIds);
+
+        if (detectedTargets != null)
+        {
+            bestTarget = detectedTargets.get(0);
+            lastDetectedTarget = bestTarget;
+        }
+        else if (lastTimestamp != null && lastDetectedTarget != null &&
+                 lastDetectedTarget.timestampSec > lastTimestamp &&
+                 lastDetectedTarget.aprilTagDetection instanceof AprilTagSingleDetection)
         {
             bestTarget = lastDetectedTarget;
         }
@@ -691,44 +735,43 @@ public class FtcVisionAprilTag
         Double lastTimestamp, Comparator<? super TargetInfo> comparator, String... clusterNames)
     {
         TargetInfo bestTarget = null;
-        ArrayList<TargetInfo> detectedTargets = getDetectedTargets(null);
+        ArrayList<TargetInfo> detectedTargets = getDetectedClusters(comparator, clusterNames);
 
-        if (detectedTargets != null && !detectedTargets.isEmpty())
+        if (detectedTargets != null)
         {
-            for (int i = detectedTargets.size() - 1; i >= 0; i--)
-            {
-                TargetInfo targetInfo = detectedTargets.get(i);
-                if (targetInfo.aprilTagDetection instanceof AprilTagSingleDetection ||
-                    clusterNames != null && clusterNames.length > 0 &&
-                    !matchClusterName(
-                        ((AprilTagClusterDetection) targetInfo.aprilTagDetection).metadata.name, clusterNames))
-                {
-                    // Not the one we want, remove it from the list.
-                    detectedTargets.remove(i);
-                }
-            }
-
-            if (comparator != null && detectedTargets.size() > 1)
-            {
-                detectedTargets.sort(comparator);
-            }
-
-            if (!detectedTargets.isEmpty())
-            {
-                bestTarget = detectedTargets.get(0);
-                lastDetectedTarget = bestTarget;
-            }
+            bestTarget = detectedTargets.get(0);
+            lastDetectedTarget = bestTarget;
         }
-
-        if (bestTarget == null && lastTimestamp != null && lastDetectedTarget != null &&
-            lastDetectedTarget.timestampSec > lastTimestamp &&
-            lastDetectedTarget.aprilTagDetection instanceof AprilTagClusterDetection)
+        else if (lastTimestamp != null && lastDetectedTarget != null &&
+                 lastDetectedTarget.timestampSec > lastTimestamp &&
+                 lastDetectedTarget.aprilTagDetection instanceof AprilTagClusterDetection)
         {
             bestTarget = lastDetectedTarget;
         }
 
         return bestTarget;
     }   //getBestDetectedCluster
+
+    /**
+     * This method sorts the filtered targets.
+     *
+     * @param targets specifies the filtered targets.
+     * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
+     * @return sorted targets, null if the list is empty.
+     */
+    private ArrayList<TargetInfo> sortTargets(ArrayList<TargetInfo> targets, Comparator<? super TargetInfo> comparator)
+    {
+        if (targets.isEmpty())
+        {
+            targets = null;
+        }
+        else if (comparator != null && targets.size() > 1)
+        {
+            targets.sort(comparator);
+        }
+
+        return targets;
+    }   //sortTargets
 
     /**
      * This method checks if the cluster name contains any of the given names.

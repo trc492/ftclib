@@ -567,7 +567,6 @@ public class FtcLimelightVision
     private final TrcHomographyMapper homographyMapper;
     public final Limelight3A limelight;
     private int pipelineIndex = -1;
-    private ResultType statusResultType = ResultType.Fiducial;  // Assuming pipeline 0 is AprilTag
     private Double lastCapturedTimestampSec = null;
 
     /**
@@ -699,24 +698,17 @@ public class FtcLimelightVision
     }   //getPipeline
 
     /**
-     * This method sets the status result type.
-     *
-     * @param resultType specifies status result type.
-     */
-    public void setStatusResultType(ResultType resultType)
-    {
-        this.statusResultType = resultType;
-    }   //setStatusResultType
-
-    /**
-     * This method returns the array of detected objects.
+     * This method returns the array list of detected targets. It processes only fresh results: a call that finds no
+     * new Limelight result returns null.
      *
      * @param resultType specifies the result type to detect for.
      * @param comparator specifies the comparator to sort the array if provided, can be null if not provided.
-     * @param matchIds specifies the object ID(s) to match for, null if no matching required.
-     * @return array list of detected objects.
+     * @param matchIds specifies the object ID(s) to match for, null if no matching required: an int array of
+     *        AprilTag IDs for Fiducial, a double array of Python inputs for Python, or the object ID (e.g. class
+     *        name) for the other result types.
+     * @return sorted array list of detected targets, null if none.
      */
-    private ArrayList<TargetInfo> getDetectedTargets(
+    public ArrayList<TargetInfo> getDetectedTargets(
         ResultType resultType, Comparator<? super TargetInfo> comparator, Object matchIds)
     {
         ArrayList<TargetInfo> detectedTargets = null;
