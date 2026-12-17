@@ -38,7 +38,24 @@ public class FtcChoiceMenu<T> extends FtcMenu
     {
         private final String choiceText;
         private final T choiceObject;
+        private final ChildMenuSelector childMenuSelector;
         private final FtcMenu childMenu;
+
+        /**
+         * Constructor: Creates an instance of the object.
+         *
+         * @param choiceText specifies the text to be displayed in the choice menu.
+         * @param choiceObject specifies the object to be returned if the choice is selected.
+         * @param childMenuSelector specifies the method to call to determine the next menu to go to if the choice is
+         *        selected.
+         */
+        public ChoiceItem(String choiceText, T choiceObject, ChildMenuSelector childMenuSelector)
+        {
+            this.choiceText = choiceText;
+            this.choiceObject = choiceObject;
+            this.childMenuSelector = childMenuSelector;
+            this.childMenu = null;
+        }   //ChoiceItem
 
         /**
          * Constructor: Creates an instance of the object.
@@ -52,6 +69,7 @@ public class FtcChoiceMenu<T> extends FtcMenu
         {
             this.choiceText = choiceText;
             this.choiceObject = choiceObject;
+            this.childMenuSelector = null;
             this.childMenu = childMenu;
         }   //ChoiceItem
 
@@ -82,7 +100,7 @@ public class FtcChoiceMenu<T> extends FtcMenu
          */
         public FtcMenu getChildMenu()
         {
-            return childMenu;
+            return childMenuSelector != null? childMenuSelector.selectChildMenu(): childMenu;
         }   //getChildMenu
 
     }   //class ChoiceItem
@@ -124,6 +142,28 @@ public class FtcChoiceMenu<T> extends FtcMenu
      * @param choiceText specifies the choice text that will be displayed on the dashboard.
      * @param choiceObject specifies the object to be returned if the choice is selected.
      * @param defChoice specifies true to set it the default choice, false otherwise.
+     * @param childMenuSelector specifies the method to call to determine the next menu to go to if the choice is
+     *        selected.
+     */
+    public void addChoice(String choiceText, T choiceObject, boolean defChoice, ChildMenuSelector childMenuSelector)
+    {
+        choiceItems.add(new ChoiceItem(choiceText, choiceObject, childMenuSelector));
+        if (defChoice || currChoice == -1)
+        {
+            //
+            // Either this is the first added choice or the specified default choice in the menu, make it the current
+            // choice.
+            //
+            currChoice = choiceItems.size() - 1;
+        }
+    }   //addChoice
+
+    /**
+     * This method adds a choice to the menu. The choices will be displayed in the order of them being added.
+     *
+     * @param choiceText specifies the choice text that will be displayed on the dashboard.
+     * @param choiceObject specifies the object to be returned if the choice is selected.
+     * @param defChoice specifies true to set it the default choice, false otherwise.
      * @param childMenu specifies the next menu to go to when this choice is selected. If this is the last menu
      *                  (a leaf node in the tree), it can be set to null.
      */
@@ -149,7 +189,7 @@ public class FtcChoiceMenu<T> extends FtcMenu
      */
     public void addChoice(String choiceText, T choiceObj, boolean defChoice)
     {
-        addChoice(choiceText, choiceObj, defChoice, null);
+        addChoice(choiceText, choiceObj, defChoice, (FtcMenu) null);
     }   //addChoice
 
     /**
@@ -274,6 +314,7 @@ public class FtcChoiceMenu<T> extends FtcMenu
      *
      * @return child menu of the current choice.
      */
+    @Override
     public FtcMenu getChildMenu()
     {
         ChoiceItem choiceItem = getCurrentChoice();

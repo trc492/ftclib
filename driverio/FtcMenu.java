@@ -45,6 +45,11 @@ import trclib.timer.TrcTimer;
  */
 public abstract class FtcMenu
 {
+    public interface ChildMenuSelector
+    {
+        FtcMenu selectChildMenu();
+    }   //interface ChildMenuSelector
+
     /**
      * This method allows this class to displays the menu on the Driver Station.
      */
