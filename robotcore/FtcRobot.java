@@ -43,10 +43,13 @@ import trclib.subsystem.TrcSubsystem;
  * Autonomous for TeleOp, canceling and zero calibrating all subsystems, and converting blue alliance poses to the
  * robot's alliance.
  * <p>
- * Alliance conversion uses the FTC field coordinate system (origin at the field center). Season code describes
- * positions once, in inches, for the blue alliance. A mirrored field is mirrored across the X axis (same X, Y flipped,
- * left and right headings swapped); a symmetrical field is rotated 180 degrees about the field center (X and Y
- * flipped, heading turned 180 degrees).
+ * Alliance conversion uses the TRC field frame (WPILib/SystemCore: origin at the field center, X toward the blue
+ * alliance wall, Y left of a red driver facing blue, heading counter-clockwise positive). Season code describes
+ * positions once, in inches, for the blue alliance. A mirrored field is mirrored across the line between the
+ * alliances (X flipped, same Y, left and right headings swapped); a symmetrical field is rotated 180 degrees about the
+ * field center (X and Y flipped, heading turned 180 degrees). A relative pose is a robot-relative displacement (e.g.
+ * a waypoint of an incremental path): it is the same on a symmetrical field, and mirrored sideways (Y and the heading
+ * change flipped) on a mirrored field.
  * <p>
  * The season's robot class extends this class. Its constructor creates the drive base and calls setRobotBase, creates
  * the indicators, vision and subsystems, then calls finishInit. It overrides initSubsystems, onStartMode and
@@ -84,7 +87,7 @@ public abstract class FtcRobot
     /**
      * Constructor: Creates an instance of the object.
      *
-     * @param mirroredField specifies true if the field is mirrored across the X axis, false if it is symmetrical
+     * @param mirroredField specifies true if the field is mirrored between the alliances, false if it is symmetrical
      *        (rotated 180 degrees about the field center).
      * @param useBatteryMonitor specifies true to create the battery monitor, false otherwise.
      */
@@ -345,8 +348,8 @@ public abstract class FtcRobot
      * This method converts the given blue alliance pose to the specified alliance.
      *
      * @param alliance specifies the alliance to convert to.
-     * @param relativePose specifies true if the pose is relative (a displacement from another pose), false if it is
-     *        an absolute field pose.
+     * @param relativePose specifies true if the pose is relative (a robot-relative displacement from another pose),
+     *        false if it is an absolute field pose.
      * @param pose specifies the pose in the blue alliance in inches and degrees.
      * @return pose converted to the specified alliance in inches and degrees.
      */
@@ -358,18 +361,19 @@ public abstract class FtcRobot
         {
             if (relativePose)
             {
-                if (!mirroredField)
+                if (mirroredField)
                 {
-                    newPose.x = -newPose.x;
+                    // Robot-relative displacement on a mirrored field: left becomes right.
+                    newPose.y = -newPose.y;
+                    newPose.angle = -newPose.angle;
                 }
             }
             else if (mirroredField)
             {
-                // Field is mirrored on X axis.
-                // Same X, Flip Y. Heading left becomes right and right becomes left.
-                double angleDelta = (newPose.angle - 90.0)*2.0;
-                newPose.angle -= angleDelta;
-                newPose.y = -newPose.y;
+                // Field is mirrored between the alliances.
+                // Flip X, same Y. Heading left becomes right and right becomes left.
+                newPose.x = -newPose.x;
+                newPose.angle = 180.0 - newPose.angle;
             }
             else
             {

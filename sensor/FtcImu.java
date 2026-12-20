@@ -28,9 +28,7 @@ import com.qualcomm.robotcore.hardware.IMU;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.AngularVelocity;
-import org.firstinspires.ftc.robotcore.external.navigation.AxesOrder;
-import org.firstinspires.ftc.robotcore.external.navigation.AxesReference;
-import org.firstinspires.ftc.robotcore.external.navigation.Orientation;
+import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 
 import ftclib.robotcore.FtcOpMode;
 import trclib.sensor.TrcGyro;
@@ -362,7 +360,7 @@ public class FtcImu extends TrcGyro
     private void gyroTask(TrcTaskMgr.TaskType taskType, TrcRobot.RunMode runMode, boolean slowPeriodicLoop)
     {
         double currTime = TrcTimer.getCurrentTime();
-        Orientation orientation = imu.getRobotOrientation(AxesReference.INTRINSIC, AxesOrder.XYZ, AngleUnit.DEGREES);
+        YawPitchRollAngles ypr = imu.getRobotYawPitchRollAngles();
         AngularVelocity angularVelocity = imu.getRobotAngularVelocity(AngleUnit.DEGREES);
 
         tracer.traceVerbose(
@@ -371,15 +369,18 @@ public class FtcImu extends TrcGyro
         {
             gyroData.timestamp = currTime;
             //
-            // All axes return positive heading in the anticlockwise direction, so we must negate it for our
-            // convention which is positive clockwise.
+            // The SDK IMU robot frame is X right, Y forward, Z up (counter-clockwise positive about each axis). TRC
+            // X is forward (SDK Y), Y is left (SDK -X) and Z is up. The SDK applies yaw (about Z), then pitch (about
+            // X, right) and roll (about Y, forward), the same order as WPILib's yaw, pitch (about left) and roll
+            // (about forward). So TRC roll (x) is SDK roll, TRC pitch (y) is minus SDK pitch (the axes point opposite
+            // ways) and TRC yaw (z) is SDK yaw. The rates follow the same mapping.
             //
-            gyroData.xAngle = -orientation.firstAngle;
-            gyroData.yAngle = -orientation.secondAngle;
-            gyroData.zAngle = -orientation.thirdAngle;
+            gyroData.xAngle = ypr.getRoll(AngleUnit.DEGREES);
+            gyroData.yAngle = -ypr.getPitch(AngleUnit.DEGREES);
+            gyroData.zAngle = ypr.getYaw(AngleUnit.DEGREES);
 
-            gyroData.xRotationRate = angularVelocity.xRotationRate;
-            gyroData.yRotationRate = angularVelocity.yRotationRate;
+            gyroData.xRotationRate = angularVelocity.yRotationRate;
+            gyroData.yRotationRate = -angularVelocity.xRotationRate;
             gyroData.zRotationRate = angularVelocity.zRotationRate;
             tracer.traceVerbose(
                 instanceName ,

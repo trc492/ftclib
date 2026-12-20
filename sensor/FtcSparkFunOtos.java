@@ -37,6 +37,9 @@ import trclib.sensor.TrcDriveBaseOdometry;
 
 /**
  * This class implements a DriveBase Odometry device using the SparkFun Optical Tracking Odometry Sensor.
+ * <p>
+ * The OTOS frame (pose, velocity and mounting offset) is X forward, Y left, counter-clockwise positive, as SparkFun
+ * documents it: the same axes as TRC, so the values pass through (unverified on a robot, no robot uses it today).
  */
 public class FtcSparkFunOtos implements TrcDriveBaseOdometry
 {
@@ -83,9 +86,9 @@ public class FtcSparkFunOtos implements TrcDriveBaseOdometry
         /**
          * This method sets the offset of the OTOS form the robot center.
          *
-         * @param xOffset specifies the xOffset from robot center, right positive.
-         * @param yOffset specifies the yOffset from robot center, forward positive.
-         * @param angleOffset specifies the angular offset from robot forward, clockwise positive.
+         * @param xOffset specifies the xOffset from robot center, forward positive.
+         * @param yOffset specifies the yOffset from robot center, left positive.
+         * @param angleOffset specifies the angular offset from robot forward, counter-clockwise positive.
          * @return this object for chaining.
          */
         public Config setOffset(double xOffset, double yOffset, double angleOffset)
@@ -203,7 +206,7 @@ public class FtcSparkFunOtos implements TrcDriveBaseOdometry
     public TrcPose2D getPosition()
     {
         SparkFunOTOS.Pose2D pose = otos.getPosition();
-        return new TrcPose2D(pose.x, pose.y, -pose.h);
+        return new TrcPose2D(pose.x, pose.y, pose.h);
     }   //getPosition
 
     /**
@@ -214,7 +217,7 @@ public class FtcSparkFunOtos implements TrcDriveBaseOdometry
     @Override
     public void setPosition(TrcPose2D pose)
     {
-        otos.setPosition(new SparkFunOTOS.Pose2D(pose.x, pose.y, -pose.angle));
+        otos.setPosition(new SparkFunOTOS.Pose2D(pose.x, pose.y, pose.angle));
     }   //setPosition
 
     /**
@@ -225,8 +228,8 @@ public class FtcSparkFunOtos implements TrcDriveBaseOdometry
     @Override
     public TrcPose2D getVelocity()
     {
-        SparkFunOTOS.Pose2D pose = otos.getVelocity();
-        return new TrcPose2D(pose.x, pose.y, -pose.h);
+        SparkFunOTOS.Pose2D velocity = otos.getVelocity();
+        return new TrcPose2D(velocity.x, velocity.y, velocity.h);
     }   //getVelocity
 
 }   //class FtcSparkFunOtos

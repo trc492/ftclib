@@ -176,16 +176,18 @@ public class FtcRobotBase
         /**
          * This method sets Drive Base Odometry to use Odometry Wheel pods and specifies their parameters.
          *
-         * @param xScale specifies the odometry scale in the X direction.
-         * @param yScale specifies the odometry scale in the Y direction.
-         * @param xOdWheelNames specifies an array of X OdWheel names.
+         * @param xScale specifies the odometry scale in the X (forward) direction.
+         * @param yScale specifies the odometry scale in the Y (left) direction.
+         * @param xOdWheelNames specifies an array of X (forward) OdWheel names (OctoQuad), null if on drive motor
+         *        encoder ports.
          * @param xOdWheelIndices specifies an array of X OdWheel indices.
-         * @param xOdWheelXOffsets specifies an array of X offsets for X OdWheels.
-         * @param xOdWheelYOffsets specifies an array of Y offsets for X OdWheels.
-         * @param yOdWheelNames specifies an array of Y OdWheel names.
-         * @param yOdWheelIndices specifies an array of Y OdWheel indices.
-         * @param yOdWheelXOffsets specifies an array of X offsets for Y OdWheels.
-         * @param yOdWheelYOffsets specifies an array of Y offsets for Y OdWheels.
+         * @param xOdWheelXOffsets specifies an array of X offsets (forward positive) for X OdWheels.
+         * @param xOdWheelYOffsets specifies an array of Y offsets (left positive) for X OdWheels.
+         * @param yOdWheelNames specifies an array of Y (left) OdWheel names (OctoQuad), null if on drive motor
+         *        encoder ports.
+         * @param yOdWheelIndices specifies an array of Y OdWheel indices, null if none (non-holonomic drive base).
+         * @param yOdWheelXOffsets specifies an array of X offsets (forward positive) for Y OdWheels.
+         * @param yOdWheelYOffsets specifies an array of Y offsets (left positive) for Y OdWheels.
          * @return this object for chaining.
          */
         public RobotInfo setOdometryWheels(
@@ -211,24 +213,24 @@ public class FtcRobotBase
          * This method sets the parameters for Pinpoint Odometry.
          *
          * @param name specifies the Pinpoint Odometry name.
-         * @param yPodXOffset specifies the X offset of the Y Pod in mm.
-         * @param xPodYOffset specifies the Y offset of the X Pod in mm.
+         * @param xPodYOffset specifies the sideways offset of the X (forward) Pod in mm, left positive.
+         * @param yPodXOffset specifies the forward offset of the Y (strafe) Pod in mm, forward positive.
          * @param podType specifies the GoBilda odometry pod type.
-         * @param yPodInverted specifies true if Y Pod is inverted, false otherwise.
          * @param xPodInverted specifies true if X Pod is inverted, false otherwise.
+         * @param yPodInverted specifies true if Y Pod is inverted, false otherwise.
          * @param headingWrapRangeLow specifies the wrap range low for heading.
          * @param headingWrapRangeHigh specifies the wrap range high for heading.
          * @return this object for chaining.
          */
         public RobotInfo setPinpointOdometry(
-            String name, double yPodXOffset, double xPodYOffset, GoBildaPinpointDriver.GoBildaOdometryPods podType,
-            boolean yPodInverted, boolean xPodInverted, double headingWrapRangeLow, double headingWrapRangeHigh)
+            String name, double xPodYOffset, double yPodXOffset, GoBildaPinpointDriver.GoBildaOdometryPods podType,
+            boolean xPodInverted, boolean yPodInverted, double headingWrapRangeLow, double headingWrapRangeHigh)
         {
             this.odometryType = TrcDriveBase.OdometryType.AbsoluteOdometry;
             FtcPinpointOdometry.Config ppOdoConfig = new FtcPinpointOdometry.Config()
-                .setPodOffsets(yPodXOffset, xPodYOffset)    // Offsets from robot center in mm
+                .setPodOffsets(xPodYOffset, yPodXOffset)    // Offsets from robot center in mm
                 .setEncoderResolution(podType)
-                .setEncodersInverted(yPodInverted, xPodInverted);
+                .setEncodersInverted(xPodInverted, yPodInverted);
             this.absoluteOdometry = new FtcPinpointOdometry(name, ppOdoConfig);
             this.headingWrapRangeLow = headingWrapRangeLow;
             this.headingWrapRangeHigh = headingWrapRangeHigh;
@@ -239,24 +241,24 @@ public class FtcRobotBase
          * This method sets the parameters for Pinpoint Odometry.
          *
          * @param name specifies the Pinpoint Odometry name.
-         * @param yPodXOffset specifies the X offset of the Y Pod.
-         * @param xPodYOffset specifies the Y offset of the X Pod.
+         * @param xPodYOffset specifies the sideways offset of the X (forward) Pod in mm, left positive.
+         * @param yPodXOffset specifies the forward offset of the Y (strafe) Pod in mm, forward positive.
          * @param encResolution specifies the Pod encoder resolution in count per mm.
-         * @param yPodInverted specifies true if Y Pod is inverted, false otherwise.
          * @param xPodInverted specifies true if X Pod is inverted, false otherwise.
+         * @param yPodInverted specifies true if Y Pod is inverted, false otherwise.
          * @param headingWrapRangeLow specifies the wrap range low for heading.
          * @param headingWrapRangeHigh specifies the wrap range high for heading.
          * @return this object for chaining.
          */
         public RobotInfo setPinpointOdometry(
-            String name, double yPodXOffset, double xPodYOffset, double encResolution, boolean yPodInverted,
-            boolean xPodInverted, double headingWrapRangeLow, double headingWrapRangeHigh)
+            String name, double xPodYOffset, double yPodXOffset, double encResolution, boolean xPodInverted,
+            boolean yPodInverted, double headingWrapRangeLow, double headingWrapRangeHigh)
         {
             this.odometryType = TrcDriveBase.OdometryType.AbsoluteOdometry;
             FtcPinpointOdometry.Config ppOdoConfig = new FtcPinpointOdometry.Config()
-                .setPodOffsets(yPodXOffset, xPodYOffset)    // Offsets from robot center in mm
+                .setPodOffsets(xPodYOffset, yPodXOffset)    // Offsets from robot center in mm
                 .setEncoderResolution(encResolution)
-                .setEncodersInverted(yPodInverted, xPodInverted);
+                .setEncodersInverted(xPodInverted, yPodInverted);
             this.absoluteOdometry = new FtcPinpointOdometry(name, ppOdoConfig);
             this.headingWrapRangeLow = headingWrapRangeLow;
             this.headingWrapRangeHigh = headingWrapRangeHigh;
@@ -267,9 +269,9 @@ public class FtcRobotBase
          * This method sets the parameters for Sparkfun OTOS.
          *
          * @param name specifies the Sparkfun OTOS name.
-         * @param xOffset specifies the xOffset from robot center, right positive.
-         * @param yOffset specifies the yOffset from robot center, forward positive.
-         * @param angleOffset specifies the angular offset from robot forward, clockwise positive.
+         * @param xOffset specifies the xOffset from robot center, forward positive.
+         * @param yOffset specifies the yOffset from robot center, left positive.
+         * @param angleOffset specifies the angular offset from robot forward, counter-clockwise positive.
          * @param linearScale specifies linear scale, must be between 0.872 and 1.127.
          * @param angularScale specifies angular scale.
          * @return this object for chaining.
@@ -288,8 +290,8 @@ public class FtcRobotBase
         /**
          * This method sets Drive Base Odometry to use drive motor encoders.
          *
-         * @param xPosScale specifies the odometry scale in the X direction.
-         * @param yPosScale specifies the odometry scale in the Y direction.
+         * @param xPosScale specifies the odometry scale in the X (forward) direction.
+         * @param yPosScale specifies the odometry scale in the Y (left) direction.
          * @return this object for chaining.
          */
         public RobotInfo setMotorOdometry(double xPosScale, double yPosScale)
@@ -303,13 +305,13 @@ public class FtcRobotBase
         /**
          * This method sets Drive Base Odometry to use drive motor encoders.
          *
-         * @param yPosScale specifies the odometry scale in the Y direction.
+         * @param xPosScale specifies the odometry scale in the X (forward) direction.
          * @return this object for chaining.
          */
-        public RobotInfo setMotorOdometry(double yPosScale)
+        public RobotInfo setMotorOdometry(double xPosScale)
         {
             this.odometryType = TrcDriveBase.OdometryType.MotorOdometry;
-            this.yDrivePosScale = yPosScale;
+            this.xDrivePosScale = xPosScale;
             return this;
         }   //setMotorOdometry
 
@@ -479,7 +481,8 @@ public class FtcRobotBase
         if (robotInfo.baseParams.driveVelocityParams != null)
         {
             if (robotInfo.odometryType == TrcDriveBase.OdometryType.OdometryWheels &&
-                (robotInfo.xOdWheelSensorNames == null || robotInfo.yOdWheelSensorNames == null))
+                (robotInfo.xOdWheelSensorNames == null ||
+                 robotInfo.yOdWheelIndices != null && robotInfo.yOdWheelSensorNames == null))
             {
                 throw new IllegalStateException(
                     "Drive velocity control needs the drive wheel encoders, but odometry wheels are on drive motor " +
@@ -500,23 +503,23 @@ public class FtcRobotBase
                     driveBase::getYPosition,
                     robotInfo.baseParams.turnPidCoeffs, robotInfo.baseParams.turnPidTolerance,
                     driveBase::getHeading);
-                pidCtrl = pidDrive.getXPidCtrl();
-                pidCtrl.setOutputLimit(robotInfo.baseParams.xDrivePowerLimit);
-                pidCtrl.setRampRate(robotInfo.xDriveMaxPidRampRate);
+                pidCtrl = pidDrive.getYPidCtrl();
+                pidCtrl.setOutputLimit(robotInfo.baseParams.yDrivePowerLimit);
+                pidCtrl.setRampRate(robotInfo.yDriveMaxPidRampRate);
             }
             else
             {
                 pidDrive = new TrcPidDrive(
                     "pidDrive", driveBase,
-                    robotInfo.baseParams.yDrivePidCoeffs, robotInfo.baseParams.drivePidTolerance,
-                    driveBase::getYPosition,
+                    robotInfo.baseParams.xDrivePidCoeffs, robotInfo.baseParams.drivePidTolerance,
+                    driveBase::getXPosition,
                     robotInfo.baseParams.turnPidCoeffs, robotInfo.baseParams.turnPidTolerance,
                     driveBase::getHeading);
             }
 
-            pidCtrl = pidDrive.getYPidCtrl();
-            pidCtrl.setOutputLimit(robotInfo.baseParams.yDrivePowerLimit);
-            pidCtrl.setRampRate(robotInfo.yDriveMaxPidRampRate);
+            pidCtrl = pidDrive.getXPidCtrl();
+            pidCtrl.setOutputLimit(robotInfo.baseParams.xDrivePowerLimit);
+            pidCtrl.setRampRate(robotInfo.xDriveMaxPidRampRate);
 
             pidCtrl = pidDrive.getTurnPidCtrl();
             pidCtrl.setOutputLimit(robotInfo.baseParams.turnPowerLimit);
@@ -536,7 +539,7 @@ public class FtcRobotBase
                 robotInfo.baseParams.drivePidTolerance, robotInfo.baseParams.turnPidTolerance,
                 robotInfo.baseParams.xDrivePidCoeffs, robotInfo.baseParams.yDrivePidCoeffs,
                 robotInfo.baseParams.turnPidCoeffs, robotInfo.baseParams.pathVelPidCoeffs);
-            purePursuitDrive.setMoveOutputLimit(robotInfo.baseParams.yDrivePowerLimit);
+            purePursuitDrive.setMoveOutputLimit(robotInfo.baseParams.xDrivePowerLimit);
             purePursuitDrive.setRotOutputLimit(robotInfo.baseParams.turnPowerLimit);
             purePursuitDrive.setStallDetectionEnabled(robotInfo.pidStallDetectionEnabled);
             purePursuitDrive.setSquidModeEnabled(robotInfo.enablePurePursuitDriveSquareRootPid);
@@ -549,6 +552,8 @@ public class FtcRobotBase
 
         if (robotInfo.odometryType == TrcDriveBase.OdometryType.OdometryWheels)
         {
+            // X (forward) wheels: the parallel offset is the sideways offset, right positive (-Y). Y (left) wheels: the
+            // parallel offset is the forward offset (X). See TrcOdometryWheels.
             TrcOdometryWheels.AxisSensor[] xOdWheelSensors =
                 new TrcOdometryWheels.AxisSensor[robotInfo.xOdWheelIndices.length];
             for (int i = 0; i < robotInfo.xOdWheelIndices.length; i++)
@@ -558,36 +563,40 @@ public class FtcRobotBase
                     // OdWheel is on an OctoQuad port.
                     xOdWheelSensors[i] = new TrcOdometryWheels.AxisSensor(
                         new FtcOctoQuad(robotInfo.xOdWheelSensorNames[i], robotInfo.xOdWheelIndices[i]),
-                        robotInfo.xOdWheelXOffsets[i], robotInfo.xOdWheelYOffsets[i]);
+                        -robotInfo.xOdWheelYOffsets[i], robotInfo.xOdWheelXOffsets[i]);
                 }
                 else
                 {
                     xOdWheelSensors[i] = new TrcOdometryWheels.AxisSensor(
                         driveMotors[robotInfo.xOdWheelIndices[i]],
-                        robotInfo.xOdWheelXOffsets[i], robotInfo.xOdWheelYOffsets[i]);
+                        -robotInfo.xOdWheelYOffsets[i], robotInfo.xOdWheelXOffsets[i]);
                 }
             }
-            TrcOdometryWheels.AxisSensor[] yOdWheelSensors =
-                new TrcOdometryWheels.AxisSensor[robotInfo.yOdWheelIndices.length];
-            for (int i = 0; i < robotInfo.yOdWheelIndices.length; i++)
+            TrcOdometryWheels.AxisSensor[] yOdWheelSensors = null;
+            if (robotInfo.yOdWheelIndices != null)
             {
-                if (robotInfo.yOdWheelSensorNames != null)
+                yOdWheelSensors = new TrcOdometryWheels.AxisSensor[robotInfo.yOdWheelIndices.length];
+                for (int i = 0; i < robotInfo.yOdWheelIndices.length; i++)
                 {
-                    // OdWheel is on an OctoQuad port.
-                    yOdWheelSensors[i] = new TrcOdometryWheels.AxisSensor(
-                        new FtcOctoQuad(robotInfo.yOdWheelSensorNames[i], robotInfo.yOdWheelIndices[i]),
-                        robotInfo.yOdWheelXOffsets[i], robotInfo.yOdWheelYOffsets[i]);
-                }
-                else
-                {
-                    yOdWheelSensors[i] = new TrcOdometryWheels.AxisSensor(
-                        driveMotors[robotInfo.yOdWheelIndices[i]],
-                        robotInfo.yOdWheelXOffsets[i], robotInfo.yOdWheelYOffsets[i]);
+                    if (robotInfo.yOdWheelSensorNames != null)
+                    {
+                        // OdWheel is on an OctoQuad port.
+                        yOdWheelSensors[i] = new TrcOdometryWheels.AxisSensor(
+                            new FtcOctoQuad(robotInfo.yOdWheelSensorNames[i], robotInfo.yOdWheelIndices[i]),
+                            robotInfo.yOdWheelXOffsets[i], robotInfo.yOdWheelYOffsets[i]);
+                    }
+                    else
+                    {
+                        yOdWheelSensors[i] = new TrcOdometryWheels.AxisSensor(
+                            driveMotors[robotInfo.yOdWheelIndices[i]],
+                            robotInfo.yOdWheelXOffsets[i], robotInfo.yOdWheelYOffsets[i]);
+                    }
                 }
             }
             // Set the drive base to use the external odometry device overriding the built-in one.
             driveBase.setDriveBaseOdometry(new TrcOdometryWheels(xOdWheelSensors, yOdWheelSensors, ftcImu));
-            driveBase.setOdometryScales(robotInfo.odWheelXScale, robotInfo.odWheelYScale);
+            driveBase.setOdometryScales(
+                robotInfo.odWheelXScale, robotInfo.odWheelYScale != null? robotInfo.odWheelYScale: 1.0);
         }
         else if (robotInfo.odometryType == TrcDriveBase.OdometryType.AbsoluteOdometry)
         {

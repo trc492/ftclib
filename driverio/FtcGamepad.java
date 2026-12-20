@@ -112,6 +112,7 @@ public class FtcGamepad extends TrcGameController
     private ButtonEventHandler buttonEventHandler = null;
     private int leftXSign = 1, leftYSign = 1;
     private int rightXSign = 1, rightYSign = 1;
+    private int triggerSign = 1;
     private Double leftStickLeftThreshold = null;
     private Double leftStickRightThreshold = null;
     private Double leftStickUpThreshold = null;
@@ -213,6 +214,17 @@ public class FtcGamepad extends TrcGameController
     }   //setRightStickInverted
 
     /**
+     * This method inverts the combined trigger value (getTrigger), which is the right trigger minus the left trigger
+     * when not inverted. It doesn't affect the trigger button thresholds.
+     *
+     * @param inverted specifies true to invert the combined trigger value, false otherwise.
+     */
+    public void setTriggerInverted(boolean inverted)
+    {
+        triggerSign = inverted? -1: 1;
+    }   //setTriggerInverted
+
+    /**
      * This method sets the left analog stick thresholds for the four directions and essentially converting the
      * analog stick to a 4-button DPad. When pushing the stick above the threshold for that direction, that DPad
      * button is considered pressed. When the stick value is below the threshold, that Dpad button is considered
@@ -265,7 +277,7 @@ public class FtcGamepad extends TrcGameController
     {
         this.leftTriggerThreshold = Math.abs(leftThreshold);
         this.rightTriggerThreshold = Math.abs(rightThreshold);
-    }   //setTriggerThreshold
+    }   //setTriggerThresholds
 
     /**
      * This method returns the x-axis value of the left stick using the cubic polynomial curve.
@@ -474,7 +486,7 @@ public class FtcGamepad extends TrcGameController
      */
     public double getTrigger(double cubicCoefficient)
     {
-        return adjustAnalogControl(gamepad.right_trigger - gamepad.left_trigger, cubicCoefficient);
+        return adjustAnalogControl(triggerSign*(gamepad.right_trigger - gamepad.left_trigger), cubicCoefficient);
     }   //getTrigger
 
     /**
@@ -486,7 +498,7 @@ public class FtcGamepad extends TrcGameController
      */
     public double getTrigger(boolean doExp)
     {
-        return adjustAnalogControl(gamepad.right_trigger - gamepad.left_trigger, doExp);
+        return adjustAnalogControl(triggerSign*(gamepad.right_trigger - gamepad.left_trigger), doExp);
     }   //getTrigger
 
     /**
@@ -505,8 +517,14 @@ public class FtcGamepad extends TrcGameController
      * @param driveMode specifies the drive mode which determines the control mappings.
      * @param doExp specifies true if the value should be raised exponentially, false otherwise. If the value is
      *        raised exponentially, it gives you more precise control on the low end values.
-     * @return an array of 3 values for x, y and rotation power, unscaled (the caller applies any power scaling,
-     *         e.g. slow drive).
+     * <p>The controls are used as they read, with no sign changes: the caller sets up the gamepad (stick and
+     * trigger inversion) so that they read in the robot frame, which depends on the controller. For a gamepad whose
+     * sticks read right and down positive, as the FTC gamepads do: setLeftStickInverted(true, true),
+     * setRightStickInverted(true, true) and setTriggerInverted(true). Then stick up drives forward, stick left
+     * drives left, and the rotation stick to the left (or the left trigger) turns left.</p>
+     *
+     * @return an array of 3 values for x (forward), y (left) and rotation (counter-clockwise) power in the robot
+     *         frame, unscaled (the caller applies any power scaling, e.g. slow drive).
      */
     public double[] getDriveInputs(DriveMode driveMode, boolean doExp)
     {
@@ -515,15 +533,15 @@ public class FtcGamepad extends TrcGameController
         switch (driveMode)
         {
             case Holonomic:
-                x = getRightStickX(doExp);
-                y = getLeftStickY(doExp);
+                x = getLeftStickY(doExp);
+                y = getRightStickX(doExp);
                 rot = getTrigger(doExp);
                 tracer.traceDebug(instanceName, driveMode + ":x=" + x + ",y=" + y + ",rot=" + rot);
                 break;
 
             case Arcade:
-                x = getLeftStickX(doExp);
-                y = getLeftStickY(doExp);
+                x = getLeftStickY(doExp);
+                y = getLeftStickX(doExp);
                 rot = getRightStickX(doExp);
                 tracer.traceDebug(instanceName, driveMode + ":x=" + x + ",y=" + y + ",rot=" + rot);
                 break;
@@ -531,9 +549,9 @@ public class FtcGamepad extends TrcGameController
             case Tank:
                 double leftPower = getLeftStickY(doExp);
                 double rightPower = getRightStickY(doExp);
-                x = 0.0;
-                y = (leftPower + rightPower)/2.0;
-                rot = (leftPower - rightPower)/2.0;
+                x = (leftPower + rightPower)/2.0;
+                y = 0.0;
+                rot = (rightPower - leftPower)/2.0;
                 tracer.traceDebug(instanceName, driveMode + ":left=" + leftPower + ",right=" + rightPower);
                 break;
         }

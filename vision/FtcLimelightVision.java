@@ -29,6 +29,9 @@ import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
+import org.apache.commons.math3.geometry.euclidean.threed.Rotation;
+import org.apache.commons.math3.geometry.euclidean.threed.RotationConvention;
+import org.apache.commons.math3.geometry.euclidean.threed.RotationOrder;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
@@ -54,10 +57,19 @@ import trclib.vision.TrcVision;
 
 /**
  * This class implements vision detection using Limelight 3A.
+ * <p>
+ * Frames: the robot field pose (botpose) is read in the FTC field frame as X right of a red driver facing blue and
+ * Y toward the blue alliance wall; a target pose in robot space is read as X forward, Y right, Z up. They are
+ * converted to the TRC frames (WPILib: X forward, Y left, Z up, counter-clockwise positive; field X toward the blue
+ * alliance wall) in inches and degrees. The botpose heading and the AprilTag SDK robotPose heading differ by 90
+ * degrees, so one of them is wrong (to verify on a robot).
  */
 public class FtcLimelightVision
 {
     private static final String moduleName = FtcLimelightVision.class.getSimpleName();
+    // Relabels a vector from the right/forward/up axes to the TRC forward/left/up axes: (x, y, z) -> (y, -x, z).
+    private static final Rotation RIGHT_FORWARD_UP_TO_TRC =
+        new Rotation(new double[][] {{0.0, 1.0, 0.0}, {-1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}, 1.0e-9);
 
     public enum ResultType
     {
@@ -167,33 +179,17 @@ public class FtcLimelightVision
 
                     if (camFieldPose3d != null)
                     {
-                        Position camFieldPos = camFieldPose3d.getPosition().toUnit(DistanceUnit.INCH);
-                        double trcX = camFieldPos.x;    // Distance Right in inches
-                        double trcY = camFieldPos.y;    // Distance Forward in inches
-                        double trcAngle = -camFieldPose3d.getOrientation().getYaw(AngleUnit.DEGREES);
-                        // Normalize angle output cleanly to the strict [-180, 180] range
-                        trcAngle = TrcUtil.normalizeAngle(trcAngle);
+                        TrcPose2D camFieldPose = fromLimelightFieldPose(camFieldPose3d);
                         if (cameraInfo.camPose != null)
                         {
-                            // Combined Angle = Global Robot Heading + Camera's local mounting yaw offset
-                            // Both are CW Positive, so they add together directly.
-                            double totalRotationRad = Math.toRadians(trcAngle + cameraInfo.camPose.yaw);
-                            double cosHeading = Math.cos(totalRotationRad);
-                            double sinHeading = Math.sin(totalRotationRad);
-                            // TRC Left-Handed (CW Positive) 2D rotation matrix formulas:
-                            double globalCamOffsetX =
-                                (cameraInfo.camPose.x * cosHeading) - (cameraInfo.camPose.y * sinHeading);
-                            double globalCamOffsetY =
-                                (cameraInfo.camPose.x * sinHeading) + (cameraInfo.camPose.y * cosHeading);
-                            // Subtract the global offset values to shift the coordinate center back to the robot core
-                            double robotFieldX = trcX - globalCamOffsetX;
-                            double robotFieldY = trcY - globalCamOffsetY;
-
-                            robotPose = new TrcPose2D(robotFieldX, robotFieldY, trcAngle);
+                            // Robot field pose = camera field pose + inverse of the camera pose on the robot.
+                            TrcPose2D camPoseOnRobot = new TrcPose2D(
+                                cameraInfo.camPose.x, cameraInfo.camPose.y, cameraInfo.camPose.yaw);
+                            robotPose = camFieldPose.addRelativePose(camPoseOnRobot.inverse());
                         }
                         else
                         {
-                            robotPose = new TrcPose2D(trcX, trcY, trcAngle);
+                            robotPose = camFieldPose;
                         }
                     }
                 }
@@ -221,13 +217,15 @@ public class FtcLimelightVision
                     double[] pythonOutput = llResult.getPythonOutput();
                     if (pythonOutput.length == 8 && pythonOutput[0] == 1.0)
                     {
-                        double bearingDeg = pythonOutput[5];
+                        // The python script reports the bearing clockwise positive (target to the right positive).
+                        double bearingDeg = -pythonOutput[5];
                         double bearingRad = Math.toRadians(bearingDeg);
                         targetDistance = pythonOutput[4];
+                        // The target orientation is unknown.
                         targetPose2d = new TrcPose2D(
-                            targetDistance*Math.sin(bearingRad),
                             targetDistance*Math.cos(bearingRad),
-                            bearingDeg);
+                            targetDistance*Math.sin(bearingRad),
+                            0.0);
                         TrcDbgTrace.globalTraceDebug(
                             moduleName, "TargetPose(Id=%.0f, trcPose2d=%s, dist=%.3f)",
                             pythonOutput[7], targetPose2d, targetDistance);
@@ -278,17 +276,9 @@ public class FtcLimelightVision
                     if (targetPose3dFromRobot != null)
                     {
                         // AprilTag has accurate 3D info, use it.
-                        Position posTargetFromRobot =
-                            targetPose3dFromRobot.getPosition().toUnit(DistanceUnit.INCH);
-                        YawPitchRollAngles orientation = targetPose3dFromRobot.getOrientation();
-                        // Limelight getTargetPoseRobotSpace returns 3D pose: x-forward, y-right, z-up, yaw-CW.
-                        targetPose3d = new TrcPose3D(
-                            posTargetFromRobot.y, posTargetFromRobot.x, posTargetFromRobot.z,
-                            orientation.getRoll(AngleUnit.DEGREES), orientation.getPitch(AngleUnit.DEGREES),
-                            -orientation.getYaw(AngleUnit.DEGREES));
+                        targetPose3d = fromLimelightRobotSpace(targetPose3dFromRobot);
                         targetPose2d = new TrcPose2D(
-                            targetPose3d.x, targetPose3d.y,
-                            Math.toDegrees(Math.atan2(posTargetFromRobot.y, posTargetFromRobot.x)));
+                            targetPose3d.x, targetPose3d.y, Math.toDegrees(Math.atan2(targetPose3d.y, targetPose3d.x)));
                     }
                     else if (targetKnownWidth != null)
                     {
@@ -671,17 +661,13 @@ public class FtcLimelightVision
      * This method is called periodically to update Limelight with the current robot heading for more accurate MT2
      * robot pose.
      *
-     * @param trcRobotHeading specifies the robot heading in TRC coordinate convention.
+     * @param trcRobotHeading specifies the robot heading in degrees (TRC convention, counter-clockwise positive).
      */
     public void updateRobotHeading(double trcRobotHeading)
     {
         if (isVisionEnabled())
         {
-            double limelightYaw = -trcRobotHeading;
-
-            limelightYaw = (limelightYaw + 180.0) % 360.0;
-            if (limelightYaw < 0) limelightYaw += 360.0;
-            limelightYaw -= 180.0;
+            double limelightYaw = toLimelightYaw(trcRobotHeading);
             limelight.updateRobotOrientation(limelightYaw);
             tracer.traceDebug(instanceName, "robotHeading=%f, ftcHeading=%f", trcRobotHeading, limelightYaw);
         }
@@ -891,5 +877,75 @@ public class FtcLimelightVision
 
         return matchedIndex;
     }   //matchAprilTagId
+
+    //
+    // Frame conversions.
+    //
+
+    /**
+     * This method converts the Limelight robot field pose (botpose) to a TRC field pose.
+     *
+     * @param pose specifies the Limelight botpose.
+     * @return the robot field pose, in inches and degrees.
+     */
+    private static TrcPose2D fromLimelightFieldPose(Pose3D pose)
+    {
+        Position pos = pose.getPosition().toUnit(DistanceUnit.INCH);
+        return new TrcPose2D(pos.y, -pos.x, pose.getOrientation().getYaw(AngleUnit.DEGREES));
+    }   //fromLimelightFieldPose
+
+    /**
+     * This method converts a target pose in Limelight robot space to a TRC pose relative to the robot.
+     *
+     * @param pose specifies the Limelight target pose in robot space.
+     * @return the target pose relative to the robot, in inches and degrees.
+     */
+    private static TrcPose3D fromLimelightRobotSpace(Pose3D pose)
+    {
+        Position pos = pose.getPosition().toUnit(DistanceUnit.INCH);
+        YawPitchRollAngles orientation = pose.getOrientation();
+        // Limelight robot space read as X forward, Y right, Z up: right/forward/up is (y, x, z).
+        return fromRightForwardUp(
+            pos.y, pos.x, pos.z, orientation.getRoll(AngleUnit.DEGREES), orientation.getPitch(AngleUnit.DEGREES),
+            -orientation.getYaw(AngleUnit.DEGREES));
+    }   //fromLimelightRobotSpace
+
+    /**
+     * This method converts a TRC robot heading to the Limelight robot yaw (for MegaTag2).
+     *
+     * @param heading specifies the TRC robot heading in degrees.
+     * @return Limelight robot yaw in degrees, in the range [-180, 180).
+     */
+    private static double toLimelightYaw(double heading)
+    {
+        double yaw = (heading + 180.0) % 360.0;
+        if (yaw < 0.0) yaw += 360.0;
+        return yaw - 180.0;
+    }   //toLimelightYaw
+
+    /**
+     * This method converts a pose given in right/forward/up axes (pitch about the right axis, roll about the
+     * forward axis, yaw clockwise positive, applied as yaw, then roll, then pitch about the moving axes) to a TRC
+     * pose. Positions in inches, angles in degrees.
+     *
+     * @param x specifies the right position.
+     * @param y specifies the forward position.
+     * @param z specifies the up position.
+     * @param pitch specifies the pitch angle (about the right axis, positive up).
+     * @param roll specifies the roll angle (about the forward axis).
+     * @param yaw specifies the yaw angle (clockwise positive).
+     * @return TRC pose.
+     */
+    private static TrcPose3D fromRightForwardUp(double x, double y, double z, double pitch, double roll, double yaw)
+    {
+        Rotation rfuRotation = new Rotation(
+            RotationOrder.ZYX, RotationConvention.VECTOR_OPERATOR,
+            Math.toRadians(-yaw), Math.toRadians(roll), Math.toRadians(pitch));
+        Rotation trcRotation = RIGHT_FORWARD_UP_TO_TRC.applyTo(rfuRotation.applyTo(RIGHT_FORWARD_UP_TO_TRC.revert()));
+        double[] angles = trcRotation.getAngles(RotationOrder.ZYX, RotationConvention.VECTOR_OPERATOR);
+
+        return new TrcPose3D(
+            y, -x, z, Math.toDegrees(angles[2]), Math.toDegrees(angles[1]), Math.toDegrees(angles[0]));
+    }   //fromRightForwardUp
 
 }   //class FtcLimelightVision

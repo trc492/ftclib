@@ -31,6 +31,7 @@ import org.apache.commons.math3.geometry.euclidean.threed.RotationOrder;
 import org.firstinspires.ftc.robotcore.external.matrices.MatrixF;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
@@ -56,10 +57,19 @@ import trclib.vision.TrcVision;
 /**
  * This class encapsulates the AprilTag vision processor to make all vision processors conform to our framework
  * library. By doing so, one can switch between different vision processors and have access to a common interface.
+ * <p>
+ * Frames: the AprilTag pose relative to the camera comes as the raw pose (X right, Y down, Z out of the camera) and
+ * ftcPose (X right, Y out of the camera, Z up); the camera field pose (AprilTagDetection.robotPose) is read in the
+ * FTC field frame as X right of a red driver facing blue and Y toward the blue alliance wall. They are converted to
+ * the TRC frames (WPILib: X forward, Y left, Z up, counter-clockwise positive; field X toward the blue alliance wall)
+ * in inches and degrees.
  */
 public class FtcVisionAprilTag
 {
     private static final String moduleName = FtcVisionAprilTag.class.getSimpleName();
+    // Relabels a vector from the right/forward/up axes to the TRC forward/left/up axes: (x, y, z) -> (y, -x, z).
+    private static final Rotation RIGHT_FORWARD_UP_TO_TRC =
+        new Rotation(new double[][] {{0.0, 1.0, 0.0}, {-1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}, 1.0e-9);
 
     /**
      * This class encapsulates info of the detected target. It extends TrcVision.TargetInfo that requires this class
@@ -148,31 +158,12 @@ public class FtcVisionAprilTag
                     if (aprilTagDetection.robotPose != null)
                     {
                         // TODO: this code path has not been verified.
-                        Position camFieldPos = aprilTagDetection.robotPose.getPosition().toUnit(DistanceUnit.INCH);
-                        YawPitchRollAngles orientation = aprilTagDetection.robotPose.getOrientation();
-                        double robotFieldX = camFieldPos.x;
-                        double robotFieldY = camFieldPos.y;
-                        double camYaw = 90.0 - orientation.getYaw(AngleUnit.DEGREES);
-                        double robotYaw = camYaw;
-
-                        if (cameraInfo.camPose != null)
-                        {
-                            // TODO: Since we had issue converting ftcPose to TrcPose3D, do we have issue here as well?
-                            TrcPose3D camFieldPose3d = new TrcPose3D(
-                                camFieldPos.x, camFieldPos.y, camFieldPos.z,
-                                orientation.getPitch(AngleUnit.DEGREES),
-                                orientation.getRoll(AngleUnit.DEGREES),
-                                camYaw);
-                            // Robot Field Pose = Camera Field Pose + (Local Camera Mount Offset Inverse)
-                            TrcPose3D robotFieldPose3d = camFieldPose3d.addRelativePose(cameraInfo.camPose.inverse());
-
-                            robotFieldX = robotFieldPose3d.x;
-                            robotFieldY = robotFieldPose3d.y;
-                            robotYaw = robotFieldPose3d.yaw;
-                        }
-
-                        double normalizedYaw = TrcUtil.normalizeAngle(robotYaw);
-                        robotPose = new TrcPose2D(robotFieldX, robotFieldY, normalizedYaw);
+                        TrcPose3D camFieldPose3d = fromAprilTagFieldPose(aprilTagDetection.robotPose);
+                        // Robot Field Pose = Camera Field Pose + (Local Camera Mount Offset Inverse)
+                        TrcPose3D robotFieldPose3d = cameraInfo.camPose != null?
+                            camFieldPose3d.addRelativePose(cameraInfo.camPose.inverse()): camFieldPose3d;
+                        robotPose = new TrcPose2D(
+                            robotFieldPose3d.x, robotFieldPose3d.y, TrcUtil.normalizeAngle(robotFieldPose3d.yaw));
                     }
                 }
                 else
@@ -207,9 +198,9 @@ public class FtcVisionAprilTag
             {
                 if (aprilTagDetection.ftcPose != null)
                 {
-                    TrcPose3D trc3dTargetPose = ftcPoseToTrcPose3D(aprilTagDetection);
+                    TrcPose3D trc3dTargetPose = fromAprilTagPose(aprilTagDetection);
                     targetPose3d = cameraInfo.camPose.addRelativePose(trc3dTargetPose);
-                    targetPose2d = targetPose3d.toTrcPose2DBearing();
+                    targetPose2d = targetPose3d.toTrcPose2D();
                     targetDistance = aprilTagDetection.ftcPose.range;
                 }
             }
@@ -414,34 +405,6 @@ public class FtcVisionAprilTag
 
             return rotatedRectVertices;
         }   //getRotatedRectVertices
-
-        /**
-         * Converts an FTC AprilTag detection to a TRC 3D pose.
-         * TRC coordinates:
-         *   X right, Y forward, Z up.
-         *   Pitch about X, roll about Y, yaw CW-positive.
-         *
-         * @param detection specifies the AprilTag detection.
-         * @return the target pose relative to the camera.
-         */
-        public TrcPose3D ftcPoseToTrcPose3D(AprilTagDetection detection)
-        {
-            MatrixF raw = detection.rawPose.R;
-            // Convert native AprilTag coordinates to TRC coordinates.
-            // Rtrc = C * Rraw * C^T.
-            double[][] matrix =
-                {
-                    { raw.get(0, 0),  raw.get(0, 2), -raw.get(0, 1) },
-                    { raw.get(2, 0),  raw.get(2, 2), -raw.get(2, 1) },
-                    {-raw.get(1, 0), -raw.get(1, 2),  raw.get(1, 1) }
-                };
-            Rotation rotation = new Rotation(matrix, 1.0e-6);
-            double[] angles = rotation.getAngles(RotationOrder.ZYX, RotationConvention.VECTOR_OPERATOR);
-
-            return new TrcPose3D(
-                detection.ftcPose.x, detection.ftcPose.y, detection.ftcPose.z,
-                Math.toDegrees(angles[2]), Math.toDegrees(angles[1]), -Math.toDegrees(angles[0]));
-        }   //ftcPoseToTrcPose3D
 
     }   //class TargetInfo
 
@@ -818,5 +781,75 @@ public class FtcVisionAprilTag
 
         return matchedIndex;
     }   //matchAprilTagId
+
+    //
+    // Frame conversions.
+    //
+
+    /**
+     * This method converts the AprilTag pose relative to the camera (ftcPose position, rawPose rotation) to a TRC
+     * pose relative to the camera (X out of the camera, Y left, Z up).
+     *
+     * @param detection specifies the AprilTag detection.
+     * @return the AprilTag pose relative to the camera, in inches and degrees.
+     */
+    private static TrcPose3D fromAprilTagPose(AprilTagDetection detection)
+    {
+        MatrixF raw = detection.rawPose.R;
+        // Raw axes (right, down, out of the camera) to TRC axes (out of the camera, left, up): R_trc = C*R_raw*C^T,
+        // C maps raw (x, y, z) to (z, -x, -y).
+        double[][] matrix =
+            {
+                { raw.get(2, 2), -raw.get(2, 0), -raw.get(2, 1)},
+                {-raw.get(0, 2),  raw.get(0, 0),  raw.get(0, 1)},
+                {-raw.get(1, 2),  raw.get(1, 0),  raw.get(1, 1)}
+            };
+        double[] angles = new Rotation(matrix, 1.0e-6).getAngles(RotationOrder.ZYX, RotationConvention.VECTOR_OPERATOR);
+
+        return new TrcPose3D(
+            detection.ftcPose.y, -detection.ftcPose.x, detection.ftcPose.z,
+            Math.toDegrees(angles[2]), Math.toDegrees(angles[1]), Math.toDegrees(angles[0]));
+    }   //fromAprilTagPose
+
+    /**
+     * This method converts the camera field pose from the AprilTag processor (AprilTagDetection.robotPose, which is
+     * the camera pose when the processor has no camera pose of its own) to a TRC field pose.
+     *
+     * @param pose specifies the camera field pose from the SDK.
+     * @return the camera field pose, in inches and degrees.
+     */
+    private static TrcPose3D fromAprilTagFieldPose(Pose3D pose)
+    {
+        Position pos = pose.getPosition().toUnit(DistanceUnit.INCH);
+        YawPitchRollAngles orientation = pose.getOrientation();
+        return fromRightForwardUp(
+            pos.x, pos.y, pos.z, orientation.getPitch(AngleUnit.DEGREES), orientation.getRoll(AngleUnit.DEGREES),
+            90.0 - orientation.getYaw(AngleUnit.DEGREES));
+    }   //fromAprilTagFieldPose
+
+    /**
+     * This method converts a pose given in right/forward/up axes (pitch about the right axis, roll about the
+     * forward axis, yaw clockwise positive, applied as yaw, then roll, then pitch about the moving axes) to a TRC
+     * pose. Positions in inches, angles in degrees.
+     *
+     * @param x specifies the right position.
+     * @param y specifies the forward position.
+     * @param z specifies the up position.
+     * @param pitch specifies the pitch angle (about the right axis, positive up).
+     * @param roll specifies the roll angle (about the forward axis).
+     * @param yaw specifies the yaw angle (clockwise positive).
+     * @return TRC pose.
+     */
+    private static TrcPose3D fromRightForwardUp(double x, double y, double z, double pitch, double roll, double yaw)
+    {
+        Rotation rfuRotation = new Rotation(
+            RotationOrder.ZYX, RotationConvention.VECTOR_OPERATOR,
+            Math.toRadians(-yaw), Math.toRadians(roll), Math.toRadians(pitch));
+        Rotation trcRotation = RIGHT_FORWARD_UP_TO_TRC.applyTo(rfuRotation.applyTo(RIGHT_FORWARD_UP_TO_TRC.revert()));
+        double[] angles = trcRotation.getAngles(RotationOrder.ZYX, RotationConvention.VECTOR_OPERATOR);
+
+        return new TrcPose3D(
+            y, -x, z, Math.toDegrees(angles[2]), Math.toDegrees(angles[1]), Math.toDegrees(angles[0]));
+    }   //fromRightForwardUp
 
 }   //class FtcVisionAprilTag

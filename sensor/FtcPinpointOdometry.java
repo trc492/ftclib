@@ -43,15 +43,18 @@ import trclib.timer.TrcTimer;
 /**
  * This class implements a wrapper to the GoBilda Pinpoint Odometry Computer that supports two Odometry wheels and
  * a built-in IMU.
+ * <p>
+ * The Pinpoint frame, as marked on the device, is X forward, Y left, counter-clockwise positive: the same axes as
+ * TRC, so poses and velocities pass through and only the units are converted.
  */
 public class FtcPinpointOdometry implements TrcDriveBaseOdometry
 {
     public static class Config
     {
-        private double yPodXOffset = 0.0, xPodYOffset = 0.0;
+        private double xPodYOffset = 0.0, yPodXOffset = 0.0;
         private GoBildaPinpointDriver.GoBildaOdometryPods gobildaPodType = null;
         private double encoderCountsPerMm = 1.0;
-        private boolean yPodEncoderInverted = false, xPodEncoderInverted = false;
+        private boolean xPodEncoderInverted = false, yPodEncoderInverted = false;
 
         /**
          * This method returns the string format of the Params info.
@@ -62,25 +65,27 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
         @Override
         public String toString()
         {
-            return "{yPodXOffset=" + yPodXOffset +
-                   ",xPodYOffset=" + xPodYOffset +
+            return "{xPodYOffset=" + xPodYOffset +
+                   ",yPodXOffset=" + yPodXOffset +
                    ",gobildaPodType=" + gobildaPodType +
                    ",encRes=" + encoderCountsPerMm +
-                   ",yPodEncoderInverted=" + yPodEncoderInverted +
-                   ",xPodEncoderInverted=" + xPodEncoderInverted + "}";
+                   ",xPodEncoderInverted=" + xPodEncoderInverted +
+                   ",yPodEncoderInverted=" + yPodEncoderInverted + "}";
         }   //toString
 
         /**
          * This method sets the Odometry pod offsets from the robot center.
          *
-         * @param yPodXOffset specifies the forward odo pod offset form robot center in mm, right positive.
-         * @param xPodYOffset specifies the strafe pod offset from robot center in mm, forward positive.
+         * @param xPodYOffset specifies the sideways offset of the X (forward) pod from robot center in mm, left
+         *        positive.
+         * @param yPodXOffset specifies the forward offset of the Y (strafe) pod from robot center in mm, forward
+         *        positive.
          * @return this object for chaining.
          */
-        public Config setPodOffsets(double yPodXOffset, double xPodYOffset)
+        public Config setPodOffsets(double xPodYOffset, double yPodXOffset)
         {
-            this.yPodXOffset = yPodXOffset;
             this.xPodYOffset = xPodYOffset;
+            this.yPodXOffset = yPodXOffset;
             return this;
         }   //setPodOffsets
 
@@ -111,14 +116,14 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
         /**
          * This method sets the Odometry pod encoder directions.
          *
-         * @param yPodInverted specifies true to invert the forward odo pod encoder direction, false otherwise.
-         * @param xPodInverted specifies true to invert the strafe odo pod encoder direction, false otherwise.
+         * @param xPodInverted specifies true to invert the X (forward) pod encoder direction, false otherwise.
+         * @param yPodInverted specifies true to invert the Y (strafe) pod encoder direction, false otherwise.
          * @return this object for chaining.
          */
-        public Config setEncodersInverted(boolean yPodInverted, boolean xPodInverted)
+        public Config setEncodersInverted(boolean xPodInverted, boolean yPodInverted)
         {
-            this.yPodEncoderInverted = yPodInverted;
             this.xPodEncoderInverted = xPodInverted;
+            this.yPodEncoderInverted = yPodInverted;
             return this;
         }   //setEncodersInverted
 
@@ -165,7 +170,7 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
         this.tracer = new TrcDbgTrace();
         this.instanceName = instanceName;
         this.ppOdo = hardwareMap.get(GoBildaPinpointDriver.class, instanceName);
-        ppOdo.setOffsets(-config.yPodXOffset, config.xPodYOffset, DistanceUnit.MM);
+        ppOdo.setOffsets(config.xPodYOffset, config.yPodXOffset, DistanceUnit.MM);
         if (config.gobildaPodType != null)
         {
             ppOdo.setEncoderResolution(config.gobildaPodType);
@@ -175,9 +180,9 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
             ppOdo.setEncoderResolution(config.encoderCountsPerMm, DistanceUnit.MM);
         }
         ppOdo.setEncoderDirections(
-            config.yPodEncoderInverted?
-                GoBildaPinpointDriver.EncoderDirection.REVERSED: GoBildaPinpointDriver.EncoderDirection.FORWARD,
             config.xPodEncoderInverted?
+                GoBildaPinpointDriver.EncoderDirection.REVERSED: GoBildaPinpointDriver.EncoderDirection.FORWARD,
+            config.yPodEncoderInverted?
                 GoBildaPinpointDriver.EncoderDirection.REVERSED: GoBildaPinpointDriver.EncoderDirection.FORWARD);
         ppOdo.resetPosAndIMU();
     }   //FtcPinpointOdometry
@@ -316,8 +321,8 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
         {
             nextHeadingCheckTime = currTime + HEADING_CHECK_INTERVAL;
             TrcPose2D ppPose = getPosition();
-            // Both headings in our convention: degrees, clockwise positive. The SDK yaw is anticlockwise positive.
-            double imuHeading = -refImu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+            // Both headings in degrees, counter-clockwise positive (Pinpoint and SDK IMU yaw are the same as TRC).
+            double imuHeading = refImu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
             double headingOffset = wrapAngle(ppPose.angle - imuHeading);
 
             if (rebaselineHeading || headingOffsetBaseline == null)
@@ -438,10 +443,9 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
             return restored.clone();
         }
 
-        Pose2D pose = ppOdo.getPosition();
+        Pose2D ppPose = ppOdo.getPosition();
         return new TrcPose2D(
-            -pose.getY(DistanceUnit.INCH), pose.getX(DistanceUnit.INCH),
-            -pose.getHeading(AngleUnit.DEGREES));
+            ppPose.getX(DistanceUnit.INCH), ppPose.getY(DistanceUnit.INCH), ppPose.getHeading(AngleUnit.DEGREES));
     }   //getPosition
 
     /**
@@ -466,7 +470,7 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
      */
     private void writePosition(TrcPose2D pose)
     {
-        ppOdo.setPosition(new Pose2D(DistanceUnit.INCH, pose.y, -pose.x, AngleUnit.DEGREES, -pose.angle));
+        ppOdo.setPosition(new Pose2D(DistanceUnit.INCH, pose.x, pose.y, AngleUnit.DEGREES, pose.angle));
     }   //writePosition
 
     /**
@@ -478,8 +482,8 @@ public class FtcPinpointOdometry implements TrcDriveBaseOdometry
     public TrcPose2D getVelocity()
     {
         return new TrcPose2D(
-            -ppOdo.getVelY(DistanceUnit.INCH), ppOdo.getVelX(DistanceUnit.INCH),
-            -ppOdo.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES));
+            ppOdo.getVelX(DistanceUnit.INCH), ppOdo.getVelY(DistanceUnit.INCH),
+            ppOdo.getHeadingVelocity(UnnormalizedAngleUnit.DEGREES));
     }   //getVelocity
 
 }   //class FtcPinpointOdometry
