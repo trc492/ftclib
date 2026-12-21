@@ -35,6 +35,7 @@ import java.util.List;
 
 import ftclib.driverio.FtcDashboard;
 import trclib.robotcore.TrcCommand;
+import trclib.robotcore.TrcDataLog;
 import trclib.robotcore.TrcDbgTrace;
 import trclib.robotcore.TrcEvent;
 import trclib.motor.TrcMotor;
@@ -125,7 +126,7 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
     public static double getLoopStartTime()
     {
         return loopStartNanoTime/1000000000.0;
-    }   //getElapsedTime
+    }   //getLoopStartTime
 
     /**
      * This method returns the annotation object of the specifies opmode type if it is present.
@@ -387,8 +388,9 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
                 //
                 // Prepare for starting the run mode.
                 //
-                // Mark the mode start (e.g. the match start in Autonomous) for the trace log name.
+                // Mark the mode start (e.g. the match start in Autonomous) for the trace log and data log names.
                 TrcDbgTrace.markModeStart();
+                TrcDataLog.markModeStart();
                 globalTracer.traceDebug(moduleName, "Running StartMode tasks.");
                 startNanoTime = TrcTimer.getNanoTime();
                 TrcTaskMgr.executeTaskType(TrcTaskMgr.TaskType.START_TASK, runMode, false);
@@ -498,6 +500,12 @@ public abstract class FtcOpMode extends LinearOpMode implements TrcRobot.RobotMo
             {
                 globalTracer.traceWarn(moduleName, "Trace log still open at OpMode exit, closing it.");
                 TrcDbgTrace.closeTraceLog(null);
+            }
+            // Same for the data log: closing it also writes out its last buffered data.
+            if (TrcDataLog.isOpen())
+            {
+                globalTracer.traceWarn(moduleName, "Data log still open at OpMode exit, closing it.");
+                TrcDataLog.close(null);
             }
         }
     }   //runOpMode
