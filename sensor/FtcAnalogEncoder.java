@@ -116,6 +116,43 @@ public class FtcAnalogEncoder implements TrcEncoder
     }   //setUnwrapWindow
 
     /**
+     * This method enables the WrapValueConverter's glitch guard (see TrcWrapValueConverter): a jump of the reading
+     * across the wrap point counts as a turn only if the encoder could have turned that far in the time since the
+     * previous sample.
+     *
+     * @param maxSpeed specifies the fastest the encoder can turn, in revolutions per second, with margin (e.g. twice
+     *        the mechanism's top speed), null to disable the glitch guard.
+     * @throws IllegalStateException if the encoder was created without WrapValueConverter.
+     */
+    public void setMaxSpeed(Double maxSpeed)
+    {
+        if (wrapValueConverter == null)
+        {
+            throw new IllegalStateException(instanceName + ": glitch guard needs WrapValueConverter.");
+        }
+        wrapValueConverter.setMaxSpeed(maxSpeed);
+    }   //setMaxSpeed
+
+    /**
+     * This method sets the WrapValueConverter's turn count so that the scaled position is the one closest to the
+     * given position, e.g. with the mechanism at a known position (stowed). It corrects a turn count that a glitch
+     * or a move while the encoder was unpowered made wrong.
+     *
+     * @param scaledPosition specifies the known scaled position (within half an encoder revolution of the true
+     *        position).
+     * @throws IllegalStateException if the encoder was created without WrapValueConverter.
+     */
+    public void syncPosition(double scaledPosition)
+    {
+        if (wrapValueConverter == null)
+        {
+            throw new IllegalStateException(instanceName + ": syncPosition needs WrapValueConverter.");
+        }
+        // Inverse of getScaledPosition: scaled position back to encoder revolutions.
+        wrapValueConverter.syncContinuousValue((scaledPosition - offset)/(scale*sign) + zeroOffset);
+    }   //syncPosition
+
+    /**
      * This method reads the raw voltage from the analog input of the encoder.
      *
      * @return raw voltage of the analog encoder.
